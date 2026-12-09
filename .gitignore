@@ -1,0 +1,21 @@
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Docker / Jenkins / Relatórios gerados localmente
+jenkins_home/
+reports/
+*.log
+.env
+
+# Código de referência local (clonado sob demanda na tag v1.46.2)
+linkding-v1.46.2/
