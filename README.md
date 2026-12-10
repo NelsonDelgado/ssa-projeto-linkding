@@ -17,7 +17,9 @@ projeto-ssa/
 │   ├── 01-arquitetura-as-is.md        # Análise AS-IS + DFDs Nível 0 e 1
 │   ├── 02-arquitetura-to-be-cr05.md   # Arquitetura TO-BE, DFDs TO-BE e Architecture Delta
 │   ├── 03-stride-risco-mitigacoes.md  # (Próximo passo) STRIDE, Análise de Risco e Mitigações
-│   └── registo-uso-ia.md              # Registo obrigatório de uso de IA (norma ISCTE)
+│   ├── registo-uso-ia.md              # Registo obrigatório de uso de IA (norma ISCTE)
+│   └── relatorio-final/
+│       └── Relatorio_SSA_ParteI_Threat_Modelling.docx  # Relatório Word estruturado (Anexo I)
 └── parte2-devsecops/
     └── README.md                      # (A construir) Pipeline CI/CD DevSecOps em Jenkins
 ```
