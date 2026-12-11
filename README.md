@@ -21,7 +21,12 @@ projeto-ssa/
 │   └── relatorio-final/
 │       └── Relatorio_SSA_ParteI_Threat_Modelling.docx  # Relatório Word estruturado (Anexo I)
 └── parte2-devsecops/
-    └── README.md                      # (A construir) Pipeline CI/CD DevSecOps em Jenkins
+    ├── docker-compose.yml             # Jenkins + acesso ao Docker socket
+    ├── Jenkinsfile                    # Pipeline DevSecOps completo (6 stages + artefactos)
+    ├── jenkins/                       # Dockerfile multi-arch, plugins.txt, casc.yaml, entrypoint.sh
+    ├── configs/                       # Gitleaks, Bandit, Semgrep (+ regras CR-05), Hadolint, Trivy
+    ├── security-gates/                # policy.json, risk-acceptance.json, evaluate_gates.py
+    └── README.md                      # Documentação completa, instalação, resultados reais e CR-05
 ```
 
 ---
@@ -53,6 +58,6 @@ git clone --depth 1 --branch v1.46.2 https://github.com/sissbruecker/linkding.gi
 - [x] Análise dos enunciados (Parte I, Parte II e CR-05)
 - [x] Inspeção do código-fonte `linkding v1.46.2` e Arquitetura AS-IS + DFDs
 - [x] Arquitetura TO-BE (CR-05), DFDs TO-BE e Architecture Delta
-- [ ] Identificação de Ameaças (STRIDE), Análise de Risco e Mitigações
-- [ ] Parte II: Pipeline DevSecOps em Jenkins + Security Gates + Relatórios
-- [ ] Consolidação do Relatório Final (Anexo I) e teste de reprodutibilidade
+- [ ] Identificação de Ameaças (STRIDE), Análise de Risco e Mitigações *(em curso pelos elementos da Parte I)*
+- [x] Parte II: Pipeline DevSecOps em Jenkins + Security Gates + Relatórios + Análise de Findings + README.md
+- [ ] Consolidação do Relatório Final (Anexo I) e teste de reprodutibilidade cruzado pelo grupo

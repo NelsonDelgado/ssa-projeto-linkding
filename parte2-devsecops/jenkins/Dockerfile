@@ -58,9 +58,8 @@ RUN set -eux; \
       | tar -xz -C /usr/local/bin gitleaks; \
     chmod +x /usr/local/bin/gitleaks
 
-# 5. Instalar Trivy (SCA + IaC + Container Image Scanning) — multi-arch
-RUN curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
-      | sh -s -- -b /usr/local/bin "v${TRIVY_VERSION}"
+# 5. Instalar Trivy (SCA + IaC + Container Image Scanning) — imagem oficial multi-arch
+COPY --from=aquasec/trivy:0.61.0 /usr/local/bin/trivy /usr/local/bin/trivy
 
 # 6. Instalar Hadolint (Dockerfile Security & Best Practices) — multi-arch
 RUN set -eux; \

@@ -1,5 +1,5 @@
 {
-  "description": "Registo formal de Aceitação de Risco e Falsos Positivos documentados para a versão de referência linkding v1.46.2. Apenas aplicado quando GATE_MODE=risk-acceptance e dentro da data de validade.",
+  "description": "Registo formal de Aceitação de Risco e Falsos Positivos documentados para a versão de referência imutável linkding v1.46.2. Apenas aplicado quando GATE_MODE=risk-acceptance e dentro da data de validade.",
   "acceptances": [
     {
       "id": "RA-001",
@@ -7,37 +7,137 @@
       "rule_id": "django-hardcoded-secret-key",
       "file_contains": "bookmarks/settings/base.py",
       "type": "mitigated_by_config",
-      "justification": "A SECRET_KEY estática em base.py é apenas um valor fallback de desenvolvimento; em produção (bookmarks/settings/prod.py) é sobrescrita por data/secretkey.txt gerado em bootstrap.sh. Mantida exceção temporária porque a versão de referência v1.46.2 não pode ser alterada.",
+      "justification": "A SECRET_KEY estática em base.py é um valor fallback de desenvolvimento; em produção (bookmarks/settings/prod.py) é sobrescrita por data/secretkey.txt gerado em bootstrap.sh. Aceite temporariamente no baseline imutável v1.46.2.",
       "approved_by": "Equipa SSA — Parte II",
       "expires_on": "2027-01-31"
     },
     {
       "id": "RA-002",
-      "tool": "bandit",
-      "rule_id": "B324",
-      "file_contains": "preview_image_loader.py",
-      "type": "false_positive",
-      "justification": "hashlib.md5() em preview_image_loader.py é utilizado exclusivamente para gerar nomes de ficheiro determinísticos em cache (não para fins criptográficos nem de integridade/autenticação).",
+      "tool": "gitleaks",
+      "rule_id": "*",
+      "file_contains": "scripts/test-environments/authelia-oidc",
+      "type": "false_positive_test_fixture",
+      "justification": "Chave privada e API key de exemplo usadas exclusivamente no ambiente local de testes de integração Authelia OIDC (scripts/test-environments/); não são empacotadas nem usadas em produção.",
       "approved_by": "Equipa SSA — Parte II",
       "expires_on": "2027-01-31"
     },
     {
       "id": "RA-003",
-      "tool": "semgrep",
-      "rule_id": "ssa-linkding-parser-vars-update",
-      "file_contains": "bookmarks/services/parser.py",
-      "type": "accepted_risk_upstream",
-      "justification": "Achado real na versão de referência v1.46.2 documentado na Parte I (Tampering no BookmarkParser). Aceite temporariamente no baseline apenas para fins de análise da versão imutável; correção obrigatória antes da introdução do CR-05.",
+      "tool": "bandit",
+      "rule_id": "B324",
+      "file_contains": "bookmarks/",
+      "type": "false_positive",
+      "justification": "hashlib.md5() em models.py:466 (hash de custom_css para cache-busting) e preview_image_loader.py:20 (nome de ficheiro em cache) é usado para fins não criptográficos. Recomendação futura: adicionar usedforsecurity=False.",
       "approved_by": "Equipa SSA — Parte II",
       "expires_on": "2027-01-31"
     },
     {
       "id": "RA-004",
+      "tool": "bandit",
+      "rule_id": "B602",
+      "file_contains": "bookmarks/services/monolith.py",
+      "type": "dead_code_upstream",
+      "justification": "subprocess.run(..., shell=True) em monolith.py corresponde a código legado não invocado em runtime (substituído por single-file conforme comentário em base.py:343). Mantido no baseline imutável v1.46.2; recomendação: remover módulo.",
+      "approved_by": "Equipa SSA — Parte II",
+      "expires_on": "2027-01-31"
+    },
+    {
+      "id": "RA-005",
+      "tool": "semgrep",
+      "rule_id": "subprocess-shell-true",
+      "file_contains": "bookmarks/services/monolith.py",
+      "type": "dead_code_upstream",
+      "justification": "Mesmo achado legado de RA-004 (monolith.py não utilizado em produção). Corroborado entre Bandit e Semgrep.",
+      "approved_by": "Equipa SSA — Parte II",
+      "expires_on": "2027-01-31"
+    },
+    {
+      "id": "RA-006",
+      "tool": "semgrep",
+      "rule_id": "ssa-linkding-parser-vars-update",
+      "file_contains": "bookmarks/services/parser.py",
+      "type": "accepted_risk_upstream",
+      "justification": "Verdadeiro positivo real na v1.46.2 documentado na Parte I (Object Attribute Injection no BookmarkParser). Aceite temporariamente apenas para análise do baseline imutável; correção obrigatória antes da implementação do CR-05.",
+      "approved_by": "Equipa SSA — Parte II",
+      "expires_on": "2027-01-31"
+    },
+    {
+      "id": "RA-007",
       "tool": "semgrep",
       "rule_id": "ssa-linkding-requests-missing-timeout",
       "file_contains": "bookmarks/services/",
       "type": "accepted_risk_upstream",
-      "justification": "Ausência de timeout explícito em favicon_loader.py e preview_image_loader.py ocorre em workers assíncronos Huey na versão upstream v1.46.2. Documentado como risco médio na Parte I; obrigatório corrigir em qualquer endpoint síncrono (CR-05).",
+      "justification": "Ausência de timeout explícito em favicon_loader.py:73 e preview_image_loader.py:38 ocorre em workers assíncronos Huey na v1.46.2. Correção obrigatória em qualquer pedido síncrono (nomeadamente no CR-05).",
+      "approved_by": "Equipa SSA — Parte II",
+      "expires_on": "2027-01-31"
+    },
+    {
+      "id": "RA-008",
+      "tool": "trivy_fs",
+      "rule_id": "GHSA-26w7-cxv4-gfx2",
+      "file_contains": "docs/package-lock.json",
+      "type": "out_of_production_scope",
+      "justification": "Vulnerabilidade no Astro 7.1.6 presente apenas no site de documentação estática (docs/), não incluído no build nem no runtime do linkding.",
+      "approved_by": "Equipa SSA — Parte II",
+      "expires_on": "2027-01-31"
+    },
+    {
+      "id": "RA-009",
+      "tool": "trivy_fs",
+      "rule_id": "CVE-2026-102268",
+      "file_contains": "pyjwt",
+      "type": "accepted_risk_upstream",
+      "justification": "CVE crítico em PyJWT 2.13.0 (fix 2.14.0) fixado no uv.lock da tag imutável v1.46.2. Afeta apenas instâncias com OIDC ativo (LD_ENABLE_OIDC=True). Documentado para atualização prioritária na próxima release.",
+      "approved_by": "Equipa SSA — Parte II",
+      "expires_on": "2027-01-31"
+    },
+    {
+      "id": "RA-010",
+      "tool": "trivy_fs",
+      "rule_id": "CVE-2026-144304",
+      "file_contains": "certifi",
+      "type": "accepted_risk_upstream",
+      "justification": "Bundle de CAs certifi 2025.11.12 fixado no uv.lock da tag imutável v1.46.2 (revogação de CA intermédia eMudhra). Atualização recomendada para certifi>=2026.10.18.",
+      "approved_by": "Equipa SSA — Parte II",
+      "expires_on": "2027-01-31"
+    },
+    {
+      "id": "RA-011",
+      "tool": "trivy_image",
+      "rule_id": "CVE-2026-102268",
+      "file_contains": "PyJWT",
+      "type": "accepted_risk_upstream",
+      "justification": "Mesma dependência Python de RA-009 refletida na imagem construída da v1.46.2 (OIDC desativado por omissão).",
+      "approved_by": "Equipa SSA — Parte II",
+      "expires_on": "2027-01-31"
+    },
+    {
+      "id": "RA-012",
+      "tool": "trivy_image",
+      "rule_id": "CVE-2026-144304",
+      "file_contains": "certifi",
+      "type": "accepted_risk_upstream",
+      "justification": "Mesma dependência Python de RA-010 refletida na imagem construída da v1.46.2.",
+      "approved_by": "Equipa SSA — Parte II",
+      "expires_on": "2027-01-31"
+    },
+    {
+      "id": "RA-013",
+      "tool": "trivy_image",
+      "rule_id": "CVE-2026-143060",
+      "file_contains": "linux-libc-dev",
+      "type": "not_applicable_runtime",
+      "justification": "Afeta o módulo ksmbd do kernel Linux, detetado nos headers linux-libc-dev da imagem base Debian 13.1; o container não executa ksmbd nem o kernel.",
+      "approved_by": "Equipa SSA — Parte II",
+      "expires_on": "2027-01-31"
+    },
+    {
+      "id": "RA-014",
+      "tool": "trivy_image",
+      "rule_id": "CVE-2026-",
+      "file_contains": "perl-base",
+      "type": "accepted_risk_base_image",
+      "justification": "CVEs críticos em perl-base@5.40.1-6 da imagem base upstream python:3.13.7-slim-trixie (fix 5.40.1-6+deb13u1). O linkding não invoca Perl em runtime; mitigação recomendada: atualizar imagem base ou aplicar apt-get upgrade no Dockerfile.",
       "approved_by": "Equipa SSA — Parte II",
       "expires_on": "2027-01-31"
     }
