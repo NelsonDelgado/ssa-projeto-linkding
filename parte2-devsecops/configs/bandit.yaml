@@ -1,0 +1,9 @@
+# Configuração Bandit (SAST Python) para linkding v1.46.2
+# Exclui apenas testes e migrações autogeradas para focar no código de produção
+exclude_dirs:
+  - bookmarks/tests
+  - bookmarks/tests_e2e
+  - bookmarks/migrations
+  - .venv
+
+skips: []

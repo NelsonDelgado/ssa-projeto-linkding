@@ -1,0 +1,9 @@
+# Configuração Trivy (SCA, IaC e Container Image Scanning)
+cache:
+  dir: /tmp/trivy-cache
+
+severity:
+  - CRITICAL
+  - HIGH
+  - MEDIUM
+  - LOW

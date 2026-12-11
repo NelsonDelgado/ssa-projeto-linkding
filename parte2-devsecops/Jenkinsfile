@@ -1,0 +1,281 @@
+// =============================================================================
+// Parte II — Pipeline DevSecOps em Jenkins para linkding v1.46.2
+// Princípios: Shift Left Security, Continuous Security e Security Gates
+// =============================================================================
+
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+        ansiColor('xterm')
+        buildDiscarder(logRotator(numToKeepStr: '15', artifactNumToKeepStr: '15'))
+        disableConcurrentBuilds()
+        timeout(time: 30, unit: 'MINUTES')
+    }
+
+    parameters {
+        string(
+            name: 'LINKDING_REF',
+            defaultValue: 'v1.46.2',
+            description: 'Tag ou commit oficial do repositório sissbruecker/linkding a analisar.'
+        )
+        choice(
+            name: 'GATE_MODE',
+            choices: ['strict', 'risk-acceptance'],
+            description: 'strict: bloqueia (FAIL) sem exceções | risk-acceptance: aplica exceções documentadas em risk-acceptance.json (UNSTABLE/PASS).'
+        )
+        booleanParam(
+            name: 'RUN_UNIT_TESTS',
+            defaultValue: true,
+            description: 'Executar a suite de testes unitários Python/Django do linkding.'
+        )
+        booleanParam(
+            name: 'RUN_DOCKER_BUILD_AND_SCAN',
+            defaultValue: true,
+            description: 'Construir a imagem Docker do linkding e executar Trivy Image Scan.'
+        )
+    }
+
+    environment {
+        REPO_CONFIG_DIR = '/var/jenkins_repo/configs'
+        GATES_DIR       = '/var/jenkins_repo/security-gates'
+        REPORTS_DIR     = "${WORKSPACE}/reports"
+        APP_DIR         = "${WORKSPACE}/app"
+        IMAGE_TAG       = "linkding:${params.LINKDING_REF}-ci"
+        TRIVY_CACHE_DIR = '/tmp/trivy-cache'
+        UV_CACHE_DIR    = '/tmp/uv-cache'
+        SEMGREP_SEND_METRICS = 'off'
+    }
+
+    stages {
+        stage('1. Checkout (linkding)') {
+            steps {
+                sh '''
+                    set -euo pipefail
+                    echo "=== Obtendo código-fonte oficial linkding (${LINKDING_REF}) ==="
+                    rm -rf "${APP_DIR}" "${REPORTS_DIR}"
+                    mkdir -p "${REPORTS_DIR}"
+                    git clone --depth 1 --branch "${LINKDING_REF}" \
+                        https://github.com/sissbruecker/linkding.git "${APP_DIR}"
+                    cd "${APP_DIR}"
+                    git rev-parse HEAD > "${REPORTS_DIR}/source-commit.txt"
+                    echo "Commit analisado: $(cat "${REPORTS_DIR}/source-commit.txt")"
+                '''
+            }
+        }
+
+        stage('2. Setup & Testes Unitários') {
+            when {
+                expression { return params.RUN_UNIT_TESTS }
+            }
+            steps {
+                sh '''
+                    set -euo pipefail
+                    echo "=== Preparando ambiente Python 3.13 com uv e executando pytest ==="
+                    cd "${APP_DIR}"
+                    uv sync --frozen --python 3.13
+                    mkdir -p data data/assets data/favicons data/previews
+                    # Não aborta imediatamente em caso de falha para permitir recolha de todos os relatórios de segurança
+                    set +e
+                    uv run pytest -n auto --junitxml="${REPORTS_DIR}/junit-tests.xml"
+                    TEST_EXIT=$?
+                    echo "${TEST_EXIT}" > "${REPORTS_DIR}/pytest-exit-code.txt"
+                    echo "Pytest terminou com código: ${TEST_EXIT}"
+                    exit 0
+                '''
+            }
+        }
+
+        stage('3. Análise de Segurança Estática (Shift Left)') {
+            parallel {
+                stage('3a. Secret Scanning (Gitleaks)') {
+                    steps {
+                        sh '''
+                            set -euo pipefail
+                            echo "=== Gitleaks: deteção de segredos hardcoded ==="
+                            gitleaks detect \
+                                --source "${APP_DIR}" \
+                                --no-git \
+                                --config "${REPO_CONFIG_DIR}/.gitleaks.toml" \
+                                --report-format json \
+                                --report-path "${REPORTS_DIR}/gitleaks.json" \
+                                --exit-code 0 \
+                                --verbose
+                        '''
+                    }
+                }
+
+                stage('3b. SAST Python (Bandit)') {
+                    steps {
+                        sh '''
+                            set -euo pipefail
+                            echo "=== Bandit: análise estática de segurança Python ==="
+                            bandit -r "${APP_DIR}/bookmarks" \
+                                -c "${REPO_CONFIG_DIR}/bandit.yaml" \
+                                -f json \
+                                -o "${REPORTS_DIR}/bandit.json" || true
+                        '''
+                    }
+                }
+
+                stage('3c. SAST & Regras CR-05 (Semgrep)') {
+                    steps {
+                        sh '''
+                            set -euo pipefail
+                            echo "=== Semgrep: regras customizadas (Parte I / CR-05) + rulesets Django/Python ==="
+                            set +e
+                            semgrep scan \
+                                --config "${REPO_CONFIG_DIR}/semgrep-rules.yaml" \
+                                --config p/django \
+                                --config p/python \
+                                --exclude "bookmarks/tests" \
+                                --exclude "bookmarks/tests_e2e" \
+                                --exclude "bookmarks/migrations" \
+                                --json \
+                                --output "${REPORTS_DIR}/semgrep.json" \
+                                "${APP_DIR}/bookmarks"
+                            SEMGREP_RC=$?
+                            if [ ! -s "${REPORTS_DIR}/semgrep.json" ]; then
+                                echo "Aviso: fallback para regras locais semgrep-rules.yaml (código anterior: ${SEMGREP_RC})"
+                                semgrep scan \
+                                    --config "${REPO_CONFIG_DIR}/semgrep-rules.yaml" \
+                                    --exclude "bookmarks/tests" \
+                                    --exclude "bookmarks/tests_e2e" \
+                                    --json \
+                                    --output "${REPORTS_DIR}/semgrep.json" \
+                                    "${APP_DIR}/bookmarks" || true
+                            fi
+                            exit 0
+                        '''
+                    }
+                }
+
+                stage('3d. SCA Dependências & SBOM (Trivy fs)') {
+                    steps {
+                        sh '''
+                            set -euo pipefail
+                            echo "=== Trivy FS: vulnerabilidades em dependências Python (uv.lock) e JS (package-lock.json) ==="
+                            trivy fs \
+                                --config "${REPO_CONFIG_DIR}/trivy.yaml" \
+                                --scanners vuln \
+                                --format json \
+                                --output "${REPORTS_DIR}/trivy-fs.json" \
+                                "${APP_DIR}" || true
+
+                            echo "=== Trivy FS: geração de SBOM (CycloneDX) ==="
+                            trivy fs \
+                                --config "${REPO_CONFIG_DIR}/trivy.yaml" \
+                                --format cyclonedx \
+                                --output "${REPORTS_DIR}/sbom-cyclonedx.json" \
+                                "${APP_DIR}" || true
+                        '''
+                    }
+                }
+
+                stage('3e. IaC & Dockerfile (Hadolint + Trivy config)') {
+                    steps {
+                        sh '''
+                            set -euo pipefail
+                            echo "=== Hadolint: análise do Dockerfile de produção ==="
+                            hadolint \
+                                --config "${REPO_CONFIG_DIR}/hadolint.yaml" \
+                                -f json \
+                                "${APP_DIR}/docker/default.Dockerfile" \
+                                > "${REPORTS_DIR}/hadolint.json" || true
+
+                            echo "=== Trivy Config: misconfigurations em Dockerfiles e Compose ==="
+                            trivy config \
+                                --config "${REPO_CONFIG_DIR}/trivy.yaml" \
+                                --format json \
+                                --output "${REPORTS_DIR}/trivy-config.json" \
+                                "${APP_DIR}/docker" || true
+                        '''
+                    }
+                }
+            }
+        }
+
+        stage('4. Build da Imagem Docker') {
+            when {
+                expression { return params.RUN_DOCKER_BUILD_AND_SCAN }
+            }
+            steps {
+                sh '''
+                    set -euo pipefail
+                    echo "=== Construindo artefacto Docker: ${IMAGE_TAG} ==="
+                    docker build \
+                        --target linkding \
+                        -f "${APP_DIR}/docker/default.Dockerfile" \
+                        -t "${IMAGE_TAG}" \
+                        "${APP_DIR}"
+                '''
+            }
+        }
+
+        stage('5. Container Image Scan (Trivy image)') {
+            when {
+                expression { return params.RUN_DOCKER_BUILD_AND_SCAN }
+            }
+            steps {
+                sh '''
+                    set -euo pipefail
+                    echo "=== Trivy Image: scan de vulnerabilidades de SO e pacotes em ${IMAGE_TAG} ==="
+                    trivy image \
+                        --config "${REPO_CONFIG_DIR}/trivy.yaml" \
+                        --scanners vuln \
+                        --format json \
+                        --output "${REPORTS_DIR}/trivy-image.json" \
+                        "${IMAGE_TAG}" || true
+                '''
+            }
+        }
+
+        stage('6. Security Gates & Relatório Consolidado') {
+            steps {
+                script {
+                    def gateExitCode = sh(
+                        script: """
+                            /opt/sec-tools/bin/python "${GATES_DIR}/evaluate_gates.py" \
+                                --reports-dir "${REPORTS_DIR}" \
+                                --policy "${GATES_DIR}/policy.json" \
+                                --risk-acceptance "${GATES_DIR}/risk-acceptance.json" \
+                                --mode "${params.GATE_MODE}"
+                        """,
+                        returnStatus: true
+                    )
+
+                    echo "Código de saída do Security Gate: ${gateExitCode}"
+                    if (gateExitCode == 0) {
+                        echo ">>> SECURITY GATES: PASS (Pipeline aprovado)."
+                    } else if (gateExitCode == 2) {
+                        echo ">>> SECURITY GATES: UNSTABLE (Sinalizado para análise e aceitação de risco)."
+                        currentBuild.result = 'UNSTABLE'
+                    } else {
+                        error("SECURITY GATES: FAIL — Pipeline bloqueado por violação dos critérios de segurança. Consulte 'Security Summary Report' e os artefactos em reports/.")
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            junit allowEmptyResults: true, testResults: 'reports/junit-tests.xml'
+
+            archiveArtifacts artifacts: 'reports/**', fingerprint: true, allowEmptyArchive: true
+
+            publishHTML(target: [
+                allowMissing: true,
+                alwaysLinkToLastBuild: true,
+                keepAll: true,
+                reportDir: 'reports',
+                reportFiles: 'security-summary.html',
+                reportName: 'Security Summary Report'
+            ])
+        }
+        cleanup {
+            echo 'Limpeza concluída (artefactos preservados no Jenkins).'
+        }
+    }
+}

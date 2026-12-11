@@ -1,0 +1,39 @@
+{
+  "version": "1.0",
+  "description": "Política de Security Gates para o pipeline DevSecOps do linkding v1.46.2 (SSA 2026/2027).",
+  "gates": {
+    "unit_tests": {
+      "description": "Todos os testes unitários devem passar sem falhas nem erros.",
+      "fail_on_failures_gt": 0
+    },
+    "gitleaks": {
+      "description": "Zero segredos hardcoded não excecionados no código-fonte.",
+      "fail_on_findings_gt": 0
+    },
+    "bandit": {
+      "description": "SAST Python: bloqueia em HIGH; sinaliza UNSTABLE em MEDIUM acima do limite.",
+      "fail_on_high_gt": 0,
+      "warn_on_medium_gt": 0
+    },
+    "semgrep": {
+      "description": "SAST + Regras Customizadas (Parte I / CR-05): bloqueia em ERROR; sinaliza UNSTABLE em WARNING.",
+      "fail_on_error_gt": 0,
+      "warn_on_warning_gt": 0
+    },
+    "trivy_fs": {
+      "description": "SCA Dependências (uv.lock / package-lock.json): bloqueia em CRITICAL; sinaliza UNSTABLE em HIGH.",
+      "fail_on_critical_gt": 0,
+      "warn_on_high_gt": 0
+    },
+    "iac_dockerfile": {
+      "description": "Hadolint + Trivy Config: bloqueia em CRITICAL/error; sinaliza UNSTABLE em HIGH/warning.",
+      "fail_on_critical_gt": 0,
+      "warn_on_high_gt": 0
+    },
+    "trivy_image": {
+      "description": "Container Image Scan: bloqueia em CRITICAL; sinaliza UNSTABLE em HIGH.",
+      "fail_on_critical_gt": 0,
+      "warn_on_high_gt": 0
+    }
+  }
+}

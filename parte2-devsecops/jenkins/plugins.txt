@@ -1,0 +1,12 @@
+# Plugins instalados automaticamente em build-time (reprodutibilidade total)
+configuration-as-code
+job-dsl
+workflow-aggregator
+git
+junit
+htmlpublisher
+timestamper
+ansicolor
+ws-cleanup
+pipeline-stage-view
+pipeline-utility-steps

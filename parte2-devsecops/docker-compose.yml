@@ -1,0 +1,39 @@
+# ==============================================================================
+# Parte II — Infraestrutura DevSecOps (Jenkins + Ferramentas de Segurança)
+# Aplicação de referência: linkding v1.46.2
+# ==============================================================================
+services:
+  jenkins:
+    build:
+      context: ./jenkins
+      dockerfile: Dockerfile
+    container_name: ssa-jenkins-devsecops
+    restart: unless-stopped
+    ports:
+      - "${JENKINS_PORT:-8080}:8080"
+      - "${JENKINS_AGENT_PORT:-50000}:50000"
+    environment:
+      JENKINS_ADMIN_USER: "${JENKINS_ADMIN_USER:-admin}"
+      JENKINS_ADMIN_PASSWORD: "${JENKINS_ADMIN_PASSWORD:-admin123}"
+      CASC_JENKINS_CONFIG: "/var/jenkins_casc/casc.yaml"
+      # Permite renderizar relatórios HTML (Security Summary) no Jenkins
+      JAVA_OPTS: >-
+        -Djenkins.install.runSetupWizard=false
+        -Dhudson.model.DirectoryBrowserSupport.CSP="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      # Socket Docker do host (usado para build da imagem linkding e scan Trivy image)
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Monta o repositório da Parte II (Jenkinsfile, configs, security-gates) em modo read-only
+      - .:/var/jenkins_repo:ro
+      - ./jenkins/casc.yaml:/var/jenkins_casc/casc.yaml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/login >/dev/null || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+
+volumes:
+  jenkins_home:
+    name: ssa_jenkins_home

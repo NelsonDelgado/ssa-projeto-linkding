@@ -1,0 +1,4 @@
+# Configuração Hadolint (Dockerfile Security & Best Practices)
+# Não falha automaticamente no CLI (o controlo final é feito pelos Security Gates)
+failure-threshold: none
+ignored: []

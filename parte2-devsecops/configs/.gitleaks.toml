@@ -1,0 +1,10 @@
+title = "SSA Linkding Gitleaks Config"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "django-hardcoded-secret-key"
+description = "Chave SECRET_KEY do Django hardcoded no código-fonte"
+regex = '''SECRET_KEY\s*=\s*["']([^"']{20,})["']'''
+tags = ["secret", "django", "ssa-parte1"]

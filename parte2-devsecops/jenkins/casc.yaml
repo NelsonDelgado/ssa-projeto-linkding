@@ -1,0 +1,42 @@
+# ==============================================================================
+# Jenkins Configuration as Code (JCasC)
+# Configura automaticamente autenticação, segurança base e o Pipeline DevSecOps
+# ==============================================================================
+jenkins:
+  systemMessage: >-
+    SSA 2026/2027 (LTDSI - ISCTE) — Pipeline DevSecOps para linkding v1.46.2.
+    Execute o job "linkding-devsecops" com "Build with Parameters" para testar os Security Gates.
+  numExecutors: 2
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "${JENKINS_ADMIN_USER:-admin}"
+          password: "${JENKINS_ADMIN_PASSWORD:-admin123}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+unclassified:
+  location:
+    url: "http://localhost:8080/"
+
+# Cria automaticamente o Pipeline Job na primeira inicialização (sem setup manual na UI)
+jobs:
+  - script: >
+      pipelineJob('linkding-devsecops') {
+        displayName('linkding v1.46.2 — DevSecOps Pipeline')
+        description('Pipeline CI/CD com práticas Shift Left & Continuous Security (Secret Scanning, SAST, SCA, IaC, Container Scan e Security Gates).')
+        parameters {
+          stringParam('LINKDING_REF', 'v1.46.2', 'Tag ou commit oficial do repositório sissbruecker/linkding a analisar.')
+          choiceParam('GATE_MODE', ['strict', 'risk-acceptance'], 'strict: bloqueia (FAIL) perante violações sem exceções | risk-acceptance: aplica risk-acceptance.json documentado (UNSTABLE/PASS).')
+          booleanParam('RUN_UNIT_TESTS', true, 'Executar a suite de testes unitários Python/Django do linkding.')
+          booleanParam('RUN_DOCKER_BUILD_AND_SCAN', true, 'Construir a imagem Docker do linkding e executar Trivy Image Scan.')
+        }
+        definition {
+          cps {
+            script(new File('/var/jenkins_repo/Jenkinsfile').text)
+            sandbox(true)
+          }
+        }
+      }
