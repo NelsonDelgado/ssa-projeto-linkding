@@ -35,8 +35,8 @@ projeto-ssa/
 
 ### 1. Clonar o repositório do grupo
 ```bash
-git clone <URL_DO_REPOSITORIO_GITHUB>
-cd <NOME_DO_REPOSITORIO>
+git clone https://github.com/NelsonDelgado/ssa-projeto-linkding.git
+cd ssa-projeto-linkding
 ```
 
 ### 2. Obter a aplicação de referência (`linkding v1.46.2`) localmente

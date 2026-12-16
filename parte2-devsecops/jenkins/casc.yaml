@@ -19,7 +19,7 @@ jenkins:
 
 unclassified:
   location:
-    url: "http://localhost:8080/"
+    url: "http://localhost:${JENKINS_PORT:-8080}/"
 
 # Cria automaticamente o Pipeline Job na primeira inicialização (sem setup manual na UI)
 jobs:

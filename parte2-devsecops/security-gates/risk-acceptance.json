@@ -134,10 +134,30 @@
     {
       "id": "RA-014",
       "tool": "trivy_image",
-      "rule_id": "CVE-2026-",
+      "rule_id": "CVE-2026-13221",
       "file_contains": "perl-base",
       "type": "accepted_risk_base_image",
-      "justification": "CVEs críticos em perl-base@5.40.1-6 da imagem base upstream python:3.13.7-slim-trixie (fix 5.40.1-6+deb13u1). O linkding não invoca Perl em runtime; mitigação recomendada: atualizar imagem base ou aplicar apt-get upgrade no Dockerfile.",
+      "justification": "CVE crítico em perl-base@5.40.1-6 (expressões regulares) herdado da imagem base upstream python:3.13.7-slim-trixie (fix 5.40.1-6+deb13u1). O linkding não invoca Perl em runtime; mitigação recomendada: atualizar imagem base ou aplicar apt-get upgrade.",
+      "approved_by": "Equipa SSA — Parte II",
+      "expires_on": "2027-01-31"
+    },
+    {
+      "id": "RA-015",
+      "tool": "trivy_image",
+      "rule_id": "CVE-2026-42496",
+      "file_contains": "perl-base",
+      "type": "accepted_risk_base_image",
+      "justification": "CVE crítico em perl-base@5.40.1-6 (perl-archive-tar path traversal) herdado da imagem base upstream python:3.13.7-slim-trixie (fix 5.40.1-6+deb13u1). O linkding não utiliza Perl nem Archive::Tar em runtime.",
+      "approved_by": "Equipa SSA — Parte II",
+      "expires_on": "2027-01-31"
+    },
+    {
+      "id": "RA-016",
+      "tool": "trivy_image",
+      "rule_id": "CVE-2026-8376",
+      "file_contains": "perl-base",
+      "type": "accepted_risk_base_image",
+      "justification": "CVE crítico em perl-base@5.40.1-6 (heap buffer overflow em builds 32-bit) herdado da imagem base upstream python:3.13.7-slim-trixie (fix 5.40.1-6+deb13u1). Não aplicável em runtime (container 64-bit e linkding não executa Perl).",
       "approved_by": "Equipa SSA — Parte II",
       "expires_on": "2027-01-31"
     }

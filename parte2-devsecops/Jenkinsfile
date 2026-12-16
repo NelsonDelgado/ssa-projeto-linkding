@@ -184,12 +184,15 @@ pipeline {
                                 "${APP_DIR}/docker/default.Dockerfile" \
                                 > "${REPORTS_DIR}/hadolint.json" || true
 
-                            echo "=== Trivy Config: misconfigurations em Dockerfiles e Compose ==="
+                            echo "=== Trivy Config: misconfigurations em Dockerfiles e docker-compose.yml ==="
+                            rm -rf /tmp/iac-target && mkdir -p /tmp/iac-target
+                            cp -r "${APP_DIR}/docker" /tmp/iac-target/docker
+                            cp "${APP_DIR}/docker-compose.yml" /tmp/iac-target/docker-compose.yml
                             trivy config \
                                 --config "${REPO_CONFIG_DIR}/trivy.yaml" \
                                 --format json \
                                 --output "${REPORTS_DIR}/trivy-config.json" \
-                                "${APP_DIR}/docker" || true
+                                /tmp/iac-target || true
                         '''
                     }
                 }

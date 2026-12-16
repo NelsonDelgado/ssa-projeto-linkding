@@ -39,8 +39,8 @@ flowchart LR
 
 1. **Clonar o repositório e aceder à pasta da Parte II:**
    ```bash
-   git clone <URL_DO_REPOSITORIO_GITHUB>
-   cd <NOME_DO_REPOSITORIO>/parte2-devsecops
+   git clone https://github.com/NelsonDelgado/ssa-projeto-linkding.git
+   cd ssa-projeto-linkding/parte2-devsecops
    ```
 
 2. **(Opcional) Personalizar porta ou credenciais:**
@@ -76,10 +76,11 @@ flowchart LR
      - **Build Artifacts (`reports/`)**: todos os relatórios brutos (`gitleaks.json`, `bandit.json`, `semgrep.json`, `trivy-fs.json`, `sbom-cyclonedx.json`, `hadolint.json`, `trivy-config.json`, `trivy-image.json`, `junit-tests.xml`, `gate-decision.json`, `security-summary.html`).
      - **Test Result**: resultados dos 1.358 testes unitários (JUnit).
 
-7. **Parar e limpar o ambiente:**
+7. **Reiniciar após edições ou parar e limpar o ambiente:**
    ```bash
-   docker compose down        # Para o container mantendo o histórico do Jenkins
-   docker compose down -v     # Remove também o volume jenkins_home (reset completo)
+   docker compose restart jenkins  # Recarrega o Jenkinsfile/JCasC caso altere o ficheiro localmente
+   docker compose down             # Para o container mantendo o histórico do Jenkins
+   docker compose down -v          # Remove também o volume jenkins_home (reset completo)
    ```
 
 ---
@@ -156,7 +157,7 @@ Os **Security Gates** são implementados em `security-gates/evaluate_gates.py`, 
 | **SAST + CR-05 (`Semgrep`)** | **FAIL** — 4 ERROR, 16 WARNING | **UNSTABLE** — 0 ERROR, 16 WARNING (4 RA) |
 | **SCA (`Trivy fs`)** | **FAIL** — 3 CRITICAL, 39 HIGH, 45 MED, 8 LOW | **UNSTABLE** — 0 CRITICAL, 39 HIGH (3 RA) |
 | **IaC (`Hadolint + Trivy config`)** | **UNSTABLE** — 0 CRIT, 16 HIGH/WARN | **UNSTABLE** — 0 CRIT, 16 HIGH/WARN |
-| **Container (`Trivy image`)** | **FAIL** — 6 CRITICAL, 142 HIGH, 473 MED, 312 LOW | **UNSTABLE** — 0 CRITICAL, 137 HIGH, 464 MED, 312 LOW (20 RA) |
+| **Container (`Trivy image`)** | **FAIL** — 6 CRITICAL, 142 HIGH, 473 MED, 312 LOW | **UNSTABLE** — 0 CRITICAL, 142 HIGH, 473 MED, 312 LOW (6 RA) |
 | **Decisão Global do Pipeline** | **FAILURE (Bloqueado)** | **UNSTABLE (Aceitação de risco sinalizada)** |
 
 ### Interpretação Crítica dos Principais Findings

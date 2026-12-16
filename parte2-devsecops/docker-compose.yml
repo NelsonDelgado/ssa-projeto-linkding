@@ -13,6 +13,7 @@ services:
       - "${JENKINS_PORT:-8080}:8080"
       - "${JENKINS_AGENT_PORT:-50000}:50000"
     environment:
+      JENKINS_PORT: "${JENKINS_PORT:-8080}"
       JENKINS_ADMIN_USER: "${JENKINS_ADMIN_USER:-admin}"
       JENKINS_ADMIN_PASSWORD: "${JENKINS_ADMIN_PASSWORD:-admin123}"
       CASC_JENKINS_CONFIG: "/var/jenkins_casc/casc.yaml"
