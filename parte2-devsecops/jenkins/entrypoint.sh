@@ -17,8 +17,8 @@ if [ -S /var/run/docker.sock ]; then
   fi
 fi
 
-# Garante diretório temporário gravável para caches (uv, trivy, semgrep)
-mkdir -p /tmp/uv-cache /tmp/trivy-cache
+# Garante diretórios temporários graváveis para caches (uv e caches separadas por stage do Trivy)
+mkdir -p /tmp/uv-cache /tmp/trivy-cache/fs /tmp/trivy-cache/config /tmp/trivy-cache/image
 chown -R jenkins:jenkins /tmp/uv-cache /tmp/trivy-cache
 
 # Arranca o Jenkins sob o utilizador não-privilegiado 'jenkins'

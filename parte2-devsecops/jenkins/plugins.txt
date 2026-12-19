@@ -7,6 +7,4 @@ junit
 htmlpublisher
 timestamper
 ansicolor
-ws-cleanup
 pipeline-stage-view
-pipeline-utility-steps

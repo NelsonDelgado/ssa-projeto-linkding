@@ -22,12 +22,22 @@
       "expires_on": "2027-01-31"
     },
     {
-      "id": "RA-003",
+      "id": "RA-003a",
       "tool": "bandit",
       "rule_id": "B324",
-      "file_contains": "bookmarks/",
+      "file_contains": "bookmarks/models.py",
       "type": "false_positive",
-      "justification": "hashlib.md5() em models.py:466 (hash de custom_css para cache-busting) e preview_image_loader.py:20 (nome de ficheiro em cache) é usado para fins não criptográficos. Recomendação futura: adicionar usedforsecurity=False.",
+      "justification": "hashlib.md5() em bookmarks/models.py:466 (hash de custom_css para cache-busting) é usado para fins não criptográficos. Recomendação futura: adicionar usedforsecurity=False.",
+      "approved_by": "Equipa SSA — Parte II",
+      "expires_on": "2027-01-31"
+    },
+    {
+      "id": "RA-003b",
+      "tool": "bandit",
+      "rule_id": "B324",
+      "file_contains": "bookmarks/services/preview_image_loader.py",
+      "type": "false_positive",
+      "justification": "hashlib.md5() em preview_image_loader.py:20 (nome de ficheiro determinístico em cache) é usado para fins não criptográficos. Recomendação futura: adicionar usedforsecurity=False.",
       "approved_by": "Equipa SSA — Parte II",
       "expires_on": "2027-01-31"
     },
@@ -62,12 +72,22 @@
       "expires_on": "2027-01-31"
     },
     {
-      "id": "RA-007",
+      "id": "RA-007a",
       "tool": "semgrep",
       "rule_id": "ssa-linkding-requests-missing-timeout",
-      "file_contains": "bookmarks/services/",
+      "file_contains": "bookmarks/services/favicon_loader.py",
       "type": "accepted_risk_upstream",
-      "justification": "Ausência de timeout explícito em favicon_loader.py:73 e preview_image_loader.py:38 ocorre em workers assíncronos Huey na v1.46.2. Correção obrigatória em qualquer pedido síncrono (nomeadamente no CR-05).",
+      "justification": "Ausência de timeout explícito em favicon_loader.py:73 ocorre num worker assíncrono Huey na v1.46.2 (T-ASIS-04 / T-ASIS-08). Escopo restrito a este ficheiro para nunca silenciar novos módulos como bookmarks/services/remote_importer.py (CR-05).",
+      "approved_by": "Equipa SSA — Parte II",
+      "expires_on": "2027-01-31"
+    },
+    {
+      "id": "RA-007b",
+      "tool": "semgrep",
+      "rule_id": "ssa-linkding-requests-missing-timeout",
+      "file_contains": "bookmarks/services/preview_image_loader.py",
+      "type": "accepted_risk_upstream",
+      "justification": "Ausência de timeout explícito em preview_image_loader.py:38 ocorre num worker assíncrono Huey na v1.46.2 (T-ASIS-04 / T-ASIS-08). Escopo restrito a este ficheiro para garantir bloqueio obrigatório em qualquer pedido síncrono (nomeadamente no CR-05).",
       "approved_by": "Equipa SSA — Parte II",
       "expires_on": "2027-01-31"
     },
@@ -158,6 +178,36 @@
       "file_contains": "perl-base",
       "type": "accepted_risk_base_image",
       "justification": "CVE crítico em perl-base@5.40.1-6 (heap buffer overflow em builds 32-bit) herdado da imagem base upstream python:3.13.7-slim-trixie (fix 5.40.1-6+deb13u1). Não aplicável em runtime (container 64-bit e linkding não executa Perl).",
+      "approved_by": "Equipa SSA — Parte II",
+      "expires_on": "2027-01-31"
+    },
+    {
+      "id": "RA-017",
+      "tool": "trivy_fs",
+      "rule_id": "CVE-2026-140097",
+      "file_contains": "docs/package-lock.json",
+      "type": "out_of_production_scope",
+      "justification": "Vulnerabilidade crítica no dev server do Vite 8.2.0 (fix 8.2.5) presente apenas no site de documentação estática (docs/), nunca incluída no build nem no runtime do linkding.",
+      "approved_by": "Equipa SSA — Parte II",
+      "expires_on": "2027-01-31"
+    },
+    {
+      "id": "RA-018",
+      "tool": "trivy_fs",
+      "rule_id": "CVE-2026-132092",
+      "file_contains": "django",
+      "type": "accepted_risk_upstream",
+      "justification": "CVE crítico em Django 6.0.7 (SQL injection em lookups range/in envolvendo aliases ou key transforms com '%', fix 6.0.11) fixado no uv.lock da tag imutável v1.46.2 (T-ASIS-05 / M-05). Aceite temporariamente apenas para análise do baseline; atualização obrigatória na próxima release.",
+      "approved_by": "Equipa SSA — Parte II",
+      "expires_on": "2027-01-31"
+    },
+    {
+      "id": "RA-019",
+      "tool": "trivy_image",
+      "rule_id": "CVE-2026-132092",
+      "file_contains": "Django",
+      "type": "accepted_risk_upstream",
+      "justification": "Mesma dependência Python de RA-018 (Django 6.0.7 -> fix 6.0.11) refletida na imagem construída da tag imutável v1.46.2.",
       "approved_by": "Equipa SSA — Parte II",
       "expires_on": "2027-01-31"
     }

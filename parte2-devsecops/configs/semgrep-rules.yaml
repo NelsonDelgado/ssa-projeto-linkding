@@ -1,11 +1,11 @@
 # ==============================================================================
 # Regras Semgrep Customizadas — SSA (Parte I -> Parte II + CR-05)
-# Mapeadas diretamente às ameaças identificadas na arquitetura AS-IS e no CR-05
+# Mapeadas diretamente aos IDs do Threat Register (T-ASIS-xx, T-CR-xx) e M-xx
 # ==============================================================================
 rules:
   - id: ssa-linkding-parser-vars-update
     message: >-
-      [Parte I / CR-05 — Tampering] Uso de vars(self).update(...) no parser HTML permite
+      [T-ASIS-03 / T-CR-05 — M-07] Uso de vars(self).update(...) no parser HTML permite
       sobrescrever atributos internos do objeto a partir de atributos HTML não confiáveis
       (Object Attribute Injection). Substituir por extração explícita via allowlist de atributos.
     languages: [python]
@@ -14,12 +14,13 @@ rules:
     metadata:
       category: security
       cwe: "CWE-915: Improperly Controlled Modification of Dynamically-Determined Object Attributes"
-      ssa_threat: "T-ASIS / T-CR05 (BookmarkParser Tampering)"
+      ssa_threat: "T-ASIS-03, T-CR-05 (M-07: BookmarkParser Tampering)"
 
   - id: ssa-linkding-requests-missing-timeout
     message: >-
-      [Parte I / CR-05 — DoS] Chamada HTTP outbound com 'requests' sem parâmetro 'timeout'.
-      Pode bloquear permanentemente workers uWSGI ou Huey perante servidores lentos (Slowloris).
+      [T-ASIS-04 / T-ASIS-08 / T-CR-03 — M-03] Chamada HTTP outbound com 'requests' sem
+      parâmetro 'timeout'. Pode bloquear permanentemente workers uWSGI ou Huey perante
+      servidores lentos (Slowloris / DoS).
     languages: [python]
     severity: ERROR
     patterns:
@@ -27,19 +28,25 @@ rules:
           - pattern: requests.get(...)
           - pattern: requests.post(...)
           - pattern: requests.head(...)
+          - pattern: requests.put(...)
+          - pattern: requests.delete(...)
+          - pattern: requests.patch(...)
           - pattern: requests.request(...)
       - pattern-not: requests.get(..., timeout=..., ...)
       - pattern-not: requests.post(..., timeout=..., ...)
       - pattern-not: requests.head(..., timeout=..., ...)
+      - pattern-not: requests.put(..., timeout=..., ...)
+      - pattern-not: requests.delete(..., timeout=..., ...)
+      - pattern-not: requests.patch(..., timeout=..., ...)
       - pattern-not: requests.request(..., timeout=..., ...)
     metadata:
       category: security
       cwe: "CWE-400: Uncontrolled Resource Consumption"
-      ssa_threat: "T-ASIS / T-CR05 (DoS via Missing Timeout)"
+      ssa_threat: "T-ASIS-04, T-ASIS-08, T-CR-03 (M-03: DoS via Missing Timeout)"
 
   - id: ssa-linkding-outbound-ssrf-surface
     message: >-
-      [Parte I / CR-05 — SSRF] Pedido HTTP outbound com URL dinâmico ($URL).
+      [T-ASIS-04 / T-CR-01 / T-CR-02 — M-01, M-02] Pedido HTTP outbound com URL dinâmico ($URL).
       Verifique validação de esquema (http/https), resolução DNS prévia, bloqueio de IPs
       privados/loopback/link-local e controlo de redirecionamentos (allow_redirects=False).
     languages: [python]
@@ -53,11 +60,11 @@ rules:
     metadata:
       category: security
       cwe: "CWE-918: Server-Side Request Forgery (SSRF)"
-      ssa_threat: "T-ASIS / T-CR05 (SSRF Outbound)"
+      ssa_threat: "T-ASIS-04, T-CR-01, T-CR-02 (M-01, M-02: SSRF Outbound)"
 
   - id: ssa-linkding-wildcard-allowed-hosts
     message: >-
-      [Parte I — Hardening] ALLOWED_HOSTS configurado com wildcard ['*'], expondo a aplicação
+      [T-ASIS-07 — M-09] ALLOWED_HOSTS configurado com wildcard ['*'], expondo a aplicação
       a Host Header Injection quando operada sem reverse proxy restritivo.
     languages: [python]
     severity: WARNING
@@ -65,16 +72,16 @@ rules:
     metadata:
       category: security
       cwe: "CWE-644: Improper Neutralization of HTTP Headers for Scripting Syntax"
-      ssa_threat: "T-ASIS (Host Header Injection)"
+      ssa_threat: "T-ASIS-07 (M-09: Host Header Injection)"
 
   - id: ssa-linkding-chromium-no-sandbox
     message: >-
-      [Parte I — Elevation of Privilege] Execução do Chromium com '--no-sandbox' reduz o
-      isolamento do browser ao renderizar páginas externas não confiáveis (linkding-plus).
+      [T-ASIS-06 — M-08] Execução do Chromium com '--no-sandbox' reduz o isolamento do
+      browser ao renderizar páginas externas não confiáveis (linkding-plus).
     languages: [python]
     severity: WARNING
     pattern-regex: --no-sandbox
     metadata:
       category: security
       cwe: "CWE-250: Execution with Unnecessary Privileges"
-      ssa_threat: "T-ASIS (Chromium Sandbox Disabled)"
+      ssa_threat: "T-ASIS-06 (M-08: Chromium Sandbox Disabled)"

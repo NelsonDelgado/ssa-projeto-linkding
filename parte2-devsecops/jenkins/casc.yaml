@@ -28,8 +28,8 @@ jobs:
         displayName('linkding v1.46.2 — DevSecOps Pipeline')
         description('Pipeline CI/CD com práticas Shift Left & Continuous Security (Secret Scanning, SAST, SCA, IaC, Container Scan e Security Gates).')
         parameters {
-          stringParam('LINKDING_REF', 'v1.46.2', 'Tag ou commit oficial do repositório sissbruecker/linkding a analisar.')
-          choiceParam('GATE_MODE', ['strict', 'risk-acceptance'], 'strict: bloqueia (FAIL) perante violações sem exceções | risk-acceptance: aplica risk-acceptance.json documentado (UNSTABLE/PASS).')
+          stringParam('LINKDING_REF', 'v1.46.2', 'Tag, branch ou commit oficial do repositório sissbruecker/linkding a analisar.')
+          choiceParam('GATE_MODE', ['strict', 'risk-acceptance'], 'strict: bloqueia (FAIL) sem exceções | risk-acceptance: aplica exceções documentadas em risk-acceptance.json (UNSTABLE/PASS).')
           booleanParam('RUN_UNIT_TESTS', true, 'Executar a suite de testes unitários Python/Django do linkding.')
           booleanParam('RUN_DOCKER_BUILD_AND_SCAN', true, 'Construir a imagem Docker do linkding e executar Trivy Image Scan.')
         }

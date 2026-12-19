@@ -18,7 +18,7 @@ pipeline {
         string(
             name: 'LINKDING_REF',
             defaultValue: 'v1.46.2',
-            description: 'Tag ou commit oficial do repositório sissbruecker/linkding a analisar.'
+            description: 'Tag, branch ou commit oficial do repositório sissbruecker/linkding a analisar.'
         )
         choice(
             name: 'GATE_MODE',
@@ -38,14 +38,15 @@ pipeline {
     }
 
     environment {
-        REPO_CONFIG_DIR = '/var/jenkins_repo/configs'
-        GATES_DIR       = '/var/jenkins_repo/security-gates'
-        REPORTS_DIR     = "${WORKSPACE}/reports"
-        APP_DIR         = "${WORKSPACE}/app"
-        IMAGE_TAG       = "linkding:${params.LINKDING_REF}-ci"
-        TRIVY_CACHE_DIR = '/tmp/trivy-cache'
-        UV_CACHE_DIR    = '/tmp/uv-cache'
-        SEMGREP_SEND_METRICS = 'off'
+        REPO_CONFIG_DIR        = '/var/jenkins_repo/configs'
+        GATES_DIR              = '/var/jenkins_repo/security-gates'
+        REPORTS_DIR            = "${WORKSPACE}/reports"
+        APP_DIR                = "${WORKSPACE}/app"
+        UV_PROJECT_ENVIRONMENT = "${WORKSPACE}/venv"
+        IMAGE_TAG              = "linkding:${params.LINKDING_REF.replaceAll(/[^A-Za-z0-9._-]/, '-').toLowerCase()}-ci"
+        TRIVY_CACHE_DIR        = '/tmp/trivy-cache'
+        UV_CACHE_DIR           = '/tmp/uv-cache'
+        SEMGREP_SEND_METRICS   = 'off'
     }
 
     stages {
@@ -53,11 +54,23 @@ pipeline {
             steps {
                 sh '''
                     set -euo pipefail
+                    if ! printf '%s' "${LINKDING_REF}" | grep -Eq '^[A-Za-z0-9._][A-Za-z0-9._/-]*$' || printf '%s' "${LINKDING_REF}" | grep -Fq '..'; then
+                        echo "ERRO: parâmetro LINKDING_REF inválido: ${LINKDING_REF}" >&2
+                        exit 1
+                    fi
                     echo "=== Obtendo código-fonte oficial linkding (${LINKDING_REF}) ==="
                     rm -rf "${APP_DIR}" "${REPORTS_DIR}"
                     mkdir -p "${REPORTS_DIR}"
-                    git clone --depth 1 --branch "${LINKDING_REF}" \
-                        https://github.com/sissbruecker/linkding.git "${APP_DIR}"
+                    if ! git clone --depth 1 --branch "${LINKDING_REF}" \
+                        https://github.com/sissbruecker/linkding.git "${APP_DIR}" 2>/dev/null; then
+                        echo "Referência não é tag/branch direta; a obter commit específico (${LINKDING_REF})..."
+                        rm -rf "${APP_DIR}"
+                        mkdir -p "${APP_DIR}"
+                        git -C "${APP_DIR}" init
+                        git -C "${APP_DIR}" remote add origin https://github.com/sissbruecker/linkding.git
+                        git -C "${APP_DIR}" fetch --depth 1 origin "${LINKDING_REF}"
+                        git -C "${APP_DIR}" checkout FETCH_HEAD
+                    fi
                     cd "${APP_DIR}"
                     git rev-parse HEAD > "${REPORTS_DIR}/source-commit.txt"
                     echo "Commit analisado: $(cat "${REPORTS_DIR}/source-commit.txt")"
@@ -138,10 +151,12 @@ pipeline {
                             SEMGREP_RC=$?
                             if [ ! -s "${REPORTS_DIR}/semgrep.json" ]; then
                                 echo "Aviso: fallback para regras locais semgrep-rules.yaml (código anterior: ${SEMGREP_RC})"
+                                echo "fallback_reason_exit_code=${SEMGREP_RC}" > "${REPORTS_DIR}/semgrep-fallback.flag"
                                 semgrep scan \
                                     --config "${REPO_CONFIG_DIR}/semgrep-rules.yaml" \
                                     --exclude "bookmarks/tests" \
                                     --exclude "bookmarks/tests_e2e" \
+                                    --exclude "bookmarks/migrations" \
                                     --json \
                                     --output "${REPORTS_DIR}/semgrep.json" \
                                     "${APP_DIR}/bookmarks" || true
@@ -156,8 +171,10 @@ pipeline {
                         sh '''
                             set -euo pipefail
                             echo "=== Trivy FS: vulnerabilidades em dependências Python (uv.lock) e JS (package-lock.json) ==="
+                            mkdir -p "${TRIVY_CACHE_DIR}/fs"
                             trivy fs \
                                 --config "${REPO_CONFIG_DIR}/trivy.yaml" \
+                                --cache-dir "${TRIVY_CACHE_DIR}/fs" \
                                 --scanners vuln \
                                 --format json \
                                 --output "${REPORTS_DIR}/trivy-fs.json" \
@@ -166,6 +183,7 @@ pipeline {
                             echo "=== Trivy FS: geração de SBOM (CycloneDX) ==="
                             trivy fs \
                                 --config "${REPO_CONFIG_DIR}/trivy.yaml" \
+                                --cache-dir "${TRIVY_CACHE_DIR}/fs" \
                                 --format cyclonedx \
                                 --output "${REPORTS_DIR}/sbom-cyclonedx.json" \
                                 "${APP_DIR}" || true
@@ -185,14 +203,19 @@ pipeline {
                                 > "${REPORTS_DIR}/hadolint.json" || true
 
                             echo "=== Trivy Config: misconfigurations em Dockerfiles e docker-compose.yml ==="
-                            rm -rf /tmp/iac-target && mkdir -p /tmp/iac-target
-                            cp -r "${APP_DIR}/docker" /tmp/iac-target/docker
-                            cp "${APP_DIR}/docker-compose.yml" /tmp/iac-target/docker-compose.yml
+                            IAC_DIR="${WORKSPACE}/iac-target"
+                            rm -rf "${IAC_DIR}" && mkdir -p "${IAC_DIR}" "${TRIVY_CACHE_DIR}/config"
+                            cp -r "${APP_DIR}/docker" "${IAC_DIR}/docker"
+                            if [ -f "${APP_DIR}/docker-compose.yml" ]; then
+                                cp "${APP_DIR}/docker-compose.yml" "${IAC_DIR}/docker-compose.yml"
+                            fi
                             trivy config \
                                 --config "${REPO_CONFIG_DIR}/trivy.yaml" \
+                                --cache-dir "${TRIVY_CACHE_DIR}/config" \
                                 --format json \
                                 --output "${REPORTS_DIR}/trivy-config.json" \
-                                /tmp/iac-target || true
+                                "${IAC_DIR}" || true
+                            rm -rf "${IAC_DIR}"
                         '''
                     }
                 }
@@ -224,8 +247,10 @@ pipeline {
                 sh '''
                     set -euo pipefail
                     echo "=== Trivy Image: scan de vulnerabilidades de SO e pacotes em ${IMAGE_TAG} ==="
+                    mkdir -p "${TRIVY_CACHE_DIR}/image"
                     trivy image \
                         --config "${REPO_CONFIG_DIR}/trivy.yaml" \
+                        --cache-dir "${TRIVY_CACHE_DIR}/image" \
                         --scanners vuln \
                         --format json \
                         --output "${REPORTS_DIR}/trivy-image.json" \
@@ -238,13 +263,16 @@ pipeline {
             steps {
                 script {
                     def gateExitCode = sh(
-                        script: """
+                        script: '''
                             /opt/sec-tools/bin/python "${GATES_DIR}/evaluate_gates.py" \
                                 --reports-dir "${REPORTS_DIR}" \
                                 --policy "${GATES_DIR}/policy.json" \
                                 --risk-acceptance "${GATES_DIR}/risk-acceptance.json" \
-                                --mode "${params.GATE_MODE}"
-                        """,
+                                --mode "${GATE_MODE}" \
+                                --expect-unit-tests "${RUN_UNIT_TESTS}" \
+                                --expect-docker-scan "${RUN_DOCKER_BUILD_AND_SCAN}" \
+                                --ref "${LINKDING_REF}"
+                        ''',
                         returnStatus: true
                     )
 

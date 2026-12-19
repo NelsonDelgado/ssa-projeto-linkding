@@ -3,6 +3,14 @@ title = "SSA Linkding Gitleaks Config"
 [extend]
 useDefault = true
 
+[allowlist]
+description = "Exclui diretórios temporários de build, testes ou ambiente virtual"
+paths = [
+  '''(^|/)\.venv/''',
+  '''(^|/)\.pytest_cache/''',
+  '''(^|/)data/''',
+]
+
 [[rules]]
 id = "django-hardcoded-secret-key"
 description = "Chave SECRET_KEY do Django hardcoded no código-fonte"

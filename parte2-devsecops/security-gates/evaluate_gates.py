@@ -6,34 +6,44 @@ em policy.json (e opcionalmente risk-acceptance.json), gera um relatório consol
 (HTML + JSON) e devolve o código de saída para o Jenkins:
   - 0 : PASS (SUCCESS)
   - 2 : UNSTABLE (requer análise / aceitação de risco)
-  - 1 : FAIL (bloqueia o pipeline)
+  - 1 : FAIL (bloqueia o pipeline; fail-closed perante relatórios ausentes/inválidos)
 """
 
 import argparse
 import datetime
 import html
 import json
-import os
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 
-def load_json_safe(path: Path, default):
-    if not path.exists() or path.stat().st_size == 0:
-        return default
+def parse_bool_flag(value: str) -> bool:
+    return str(value).strip().lower() in ("1", "true", "yes", "on")
+
+
+def load_json_checked(path: Path, expected_type):
+    if not path.exists():
+        return None, f"Relatório obrigatório ausente: {path.name}"
+    if path.stat().st_size == 0:
+        return None, f"Relatório vazio: {path.name}"
     try:
         with path.open("r", encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
     except Exception as exc:
-        print(f"[AVISO] Não foi possível ler {path.name}: {exc}")
-        return default
+        return None, f"JSON inválido em {path.name}: {exc}"
+    if not isinstance(data, expected_type):
+        return None, f"Estrutura inesperada em {path.name} (esperado {expected_type.__name__})"
+    return data, None
 
 
 def load_active_acceptances(path: Path, mode: str):
     if mode != "risk-acceptance" or not path.exists():
         return [], []
-    data = load_json_safe(path, {"acceptances": []})
+    data, err = load_json_checked(path, dict)
+    if err or data is None:
+        print(f"[AVISO] Não foi possível carregar {path.name}: {err}")
+        return [], []
     today = datetime.date.today()
     active = []
     expired = []
@@ -51,23 +61,43 @@ def load_active_acceptances(path: Path, mode: str):
 
 
 def is_accepted(tool: str, rule_id: str, target_file: str, active_acceptances: list):
+    rule_str = str(rule_id)
+    target_str = str(target_file)
     for acc in active_acceptances:
         if acc.get("tool") != tool:
             continue
-        acc_rule = acc.get("rule_id", "")
-        acc_file = acc.get("file_contains", "")
-        rule_match = (acc_rule == "*" or acc_rule in str(rule_id))
-        file_match = (not acc_file or acc_file in str(target_file))
+        acc_rule = str(acc.get("rule_id", ""))
+        acc_file = str(acc.get("file_contains", ""))
+        if acc_rule == "*":
+            rule_match = True
+        elif tool == "semgrep":
+            rule_match = (rule_str == acc_rule or rule_str.endswith("." + acc_rule))
+        else:
+            rule_match = (rule_str == acc_rule)
+        file_match = (not acc_file or acc_file in target_str)
         if rule_match and file_match:
             return acc
     return None
 
 
-def parse_junit(reports_dir: Path):
+def parse_junit(reports_dir: Path, expected: bool):
     junit_path = reports_dir / "junit-tests.xml"
     exit_path = reports_dir / "pytest-exit-code.txt"
+    if not expected:
+        return {"executed": False, "error_msg": None, "tests": 0, "failures": 0, "errors": 0, "skipped": 0}
     if not junit_path.exists():
-        return {"executed": False, "tests": 0, "failures": 0, "errors": 0, "skipped": 0}
+        rc_info = ""
+        if exit_path.exists():
+            rc = exit_path.read_text(encoding="utf-8").strip()
+            rc_info = f" (pytest exit code: {rc})"
+        return {
+            "executed": True,
+            "error_msg": f"Relatório junit-tests.xml não foi gerado{rc_info}.",
+            "tests": 0,
+            "failures": 0,
+            "errors": 1,
+            "skipped": 0,
+        }
     try:
         tree = ET.parse(junit_path)
         root = tree.getroot()
@@ -82,27 +112,34 @@ def parse_junit(reports_dir: Path):
                 errors = 1
         return {
             "executed": True,
+            "error_msg": None,
             "tests": tests,
             "failures": failures,
             "errors": errors,
             "skipped": skipped,
         }
     except Exception as exc:
-        print(f"[AVISO] Erro ao analisar junit-tests.xml: {exc}")
-        return {"executed": True, "tests": 0, "failures": 0, "errors": 1, "skipped": 0}
+        return {
+            "executed": True,
+            "error_msg": f"Erro ao analisar junit-tests.xml: {exc}",
+            "tests": 0,
+            "failures": 0,
+            "errors": 1,
+            "skipped": 0,
+        }
 
 
 def parse_gitleaks(reports_dir: Path, acceptances: list):
-    raw = load_json_safe(reports_dir / "gitleaks.json", [])
-    if not isinstance(raw, list):
-        raw = []
+    raw, err = load_json_checked(reports_dir / "gitleaks.json", list)
+    if err:
+        return None, [], err
     findings = []
     accepted = []
     for item in raw:
-        rule_id = item.get("RuleID", "unknown")
-        file_path = item.get("File", "")
+        rule_id = item.get("RuleID") or "unknown"
+        file_path = item.get("File") or ""
         line = item.get("StartLine", 0)
-        desc = item.get("Description", "")
+        desc = item.get("Description") or ""
         entry = {
             "tool": "gitleaks",
             "severity": "CRITICAL",
@@ -117,23 +154,25 @@ def parse_gitleaks(reports_dir: Path, acceptances: list):
             accepted.append(entry)
         else:
             findings.append(entry)
-    return findings, accepted
+    return findings, accepted, None
 
 
 def parse_bandit(reports_dir: Path, acceptances: list):
-    raw = load_json_safe(reports_dir / "bandit.json", {})
+    raw, err = load_json_checked(reports_dir / "bandit.json", dict)
+    if err:
+        return None, [], err
     findings = []
     accepted = []
-    for item in raw.get("results", []):
-        sev = item.get("issue_severity", "LOW").upper()
-        rule_id = item.get("test_id", "unknown")
-        file_path = item.get("filename", "")
+    for item in raw.get("results") or []:
+        sev = (item.get("issue_severity") or "LOW").upper()
+        rule_id = item.get("test_id") or "unknown"
+        file_path = item.get("filename") or ""
         line = item.get("line_number", 0)
-        msg = item.get("issue_text", "")
+        msg = item.get("issue_text") or ""
         entry = {
             "tool": "bandit",
             "severity": sev,
-            "rule_id": f"{rule_id} ({item.get('test_name', '')})",
+            "rule_id": f"{rule_id} ({item.get('test_name') or ''})",
             "location": f"{file_path}:{line}",
             "message": msg,
         }
@@ -144,20 +183,23 @@ def parse_bandit(reports_dir: Path, acceptances: list):
             accepted.append(entry)
         else:
             findings.append(entry)
-    return findings, accepted
+    return findings, accepted, None
 
 
 def parse_semgrep(reports_dir: Path, acceptances: list):
-    raw = load_json_safe(reports_dir / "semgrep.json", {})
+    raw, err = load_json_checked(reports_dir / "semgrep.json", dict)
+    fallback_used = (reports_dir / "semgrep-fallback.flag").exists()
+    if err:
+        return None, [], err, fallback_used
     findings = []
     accepted = []
-    for item in raw.get("results", []):
-        extra = item.get("extra", {})
-        sev = extra.get("severity", "INFO").upper()
-        rule_id = item.get("check_id", "unknown")
-        file_path = item.get("path", "")
-        line = item.get("start", {}).get("line", 0)
-        msg = extra.get("message", "")
+    for item in raw.get("results") or []:
+        extra = item.get("extra") or {}
+        sev = (extra.get("severity") or "INFO").upper()
+        rule_id = item.get("check_id") or "unknown"
+        file_path = item.get("path") or ""
+        line = (item.get("start") or {}).get("line", 0)
+        msg = extra.get("message") or ""
         entry = {
             "tool": "semgrep",
             "severity": sev,
@@ -172,25 +214,27 @@ def parse_semgrep(reports_dir: Path, acceptances: list):
             accepted.append(entry)
         else:
             findings.append(entry)
-    return findings, accepted
+    return findings, accepted, None, fallback_used
 
 
-def parse_trivy_vulns(reports_dir: Path, filename: str, tool_name: str, acceptances: list):
+def parse_trivy_vulns(reports_dir: Path, filename: str, tool_name: str, acceptances: list, expected: bool):
     path = reports_dir / filename
-    if not path.exists():
-        return None, []
-    raw = load_json_safe(path, {})
+    if not expected:
+        return None, [], None
+    raw, err = load_json_checked(path, dict)
+    if err:
+        return None, [], err
     findings = []
     accepted = []
-    for res in raw.get("Results", []) or []:
-        target = res.get("Target", "")
-        for vuln in res.get("Vulnerabilities", []) or []:
-            sev = vuln.get("Severity", "UNKNOWN").upper()
-            cve = vuln.get("VulnerabilityID", "unknown")
-            pkg = vuln.get("PkgName", "")
-            installed = vuln.get("InstalledVersion", "")
-            fixed = vuln.get("FixedVersion", "sem correção")
-            title = vuln.get("Title", "") or vuln.get("Description", "")[:120]
+    for res in raw.get("Results") or []:
+        target = res.get("Target") or ""
+        for vuln in res.get("Vulnerabilities") or []:
+            sev = (vuln.get("Severity") or "UNKNOWN").upper()
+            cve = vuln.get("VulnerabilityID") or "unknown"
+            pkg = vuln.get("PkgName") or ""
+            installed = vuln.get("InstalledVersion") or ""
+            fixed = vuln.get("FixedVersion") or "sem correção"
+            title = vuln.get("Title") or (vuln.get("Description") or "")[:120]
             entry = {
                 "tool": tool_name,
                 "severity": sev,
@@ -205,28 +249,31 @@ def parse_trivy_vulns(reports_dir: Path, filename: str, tool_name: str, acceptan
                 accepted.append(entry)
             else:
                 findings.append(entry)
-    return findings, accepted
+    return findings, accepted, None
 
 
 def parse_iac(reports_dir: Path, acceptances: list):
     findings = []
     accepted = []
+    errors = []
 
     # Hadolint
-    hl_raw = load_json_safe(reports_dir / "hadolint.json", [])
-    if isinstance(hl_raw, list):
+    hl_raw, hl_err = load_json_checked(reports_dir / "hadolint.json", list)
+    if hl_err:
+        errors.append(hl_err)
+    else:
         level_map = {"error": "CRITICAL", "warning": "HIGH", "info": "MEDIUM", "style": "LOW"}
         for item in hl_raw:
-            sev = level_map.get(item.get("level", "info").lower(), "LOW")
-            code = item.get("code", "unknown")
-            file_path = item.get("file", "Dockerfile")
+            sev = level_map.get((item.get("level") or "info").lower(), "LOW")
+            code = item.get("code") or "unknown"
+            file_path = item.get("file") or "Dockerfile"
             line = item.get("line", 0)
             entry = {
                 "tool": "hadolint",
                 "severity": sev,
                 "rule_id": code,
                 "location": f"{file_path}:{line}",
-                "message": item.get("message", ""),
+                "message": item.get("message") or "",
             }
             acc = is_accepted("iac_dockerfile", code, file_path, acceptances)
             if acc:
@@ -237,30 +284,37 @@ def parse_iac(reports_dir: Path, acceptances: list):
                 findings.append(entry)
 
     # Trivy Config
-    tc_raw = load_json_safe(reports_dir / "trivy-config.json", {})
-    for res in tc_raw.get("Results", []) or []:
-        target = res.get("Target", "")
-        for mis in res.get("Misconfigurations", []) or []:
-            if mis.get("Status") != "FAIL":
-                continue
-            sev = mis.get("Severity", "LOW").upper()
-            rule_id = mis.get("ID", "unknown")
-            entry = {
-                "tool": "trivy-config",
-                "severity": sev,
-                "rule_id": rule_id,
-                "location": target,
-                "message": mis.get("Title", ""),
-            }
-            acc = is_accepted("iac_dockerfile", rule_id, target, acceptances)
-            if acc:
-                entry["acceptance_id"] = acc["id"]
-                entry["justification"] = acc["justification"]
-                accepted.append(entry)
-            else:
-                findings.append(entry)
+    tc_raw, tc_err = load_json_checked(reports_dir / "trivy-config.json", dict)
+    if tc_err:
+        errors.append(tc_err)
+    else:
+        for res in tc_raw.get("Results") or []:
+            target = res.get("Target") or ""
+            for mis in res.get("Misconfigurations") or []:
+                if mis.get("Status") != "FAIL":
+                    continue
+                sev = (mis.get("Severity") or "LOW").upper()
+                rule_id = mis.get("ID") or "unknown"
+                start_line = (mis.get("CauseMetadata") or {}).get("StartLine")
+                location = f"{target}:{start_line}" if start_line else target
+                entry = {
+                    "tool": "trivy-config",
+                    "severity": sev,
+                    "rule_id": rule_id,
+                    "location": location,
+                    "message": mis.get("Title") or "",
+                }
+                acc = is_accepted("iac_dockerfile", rule_id, target, acceptances)
+                if acc:
+                    entry["acceptance_id"] = acc["id"]
+                    entry["justification"] = acc["justification"]
+                    accepted.append(entry)
+                else:
+                    findings.append(entry)
 
-    return findings, accepted
+    if errors:
+        return None, accepted, "; ".join(errors)
+    return findings, accepted, None
 
 
 def count_by_sev(findings: list):
@@ -271,83 +325,108 @@ def count_by_sev(findings: list):
     return counts
 
 
-def evaluate_all(reports_dir: Path, policy: dict, acceptances: list, expired: list, mode: str):
+def evaluate_all(
+    reports_dir: Path,
+    policy: dict,
+    acceptances: list,
+    expired: list,
+    mode: str,
+    expect_unit_tests: bool,
+    expect_docker_scan: bool,
+    ref_name: str,
+):
     gates_cfg = policy["gates"]
     gate_results = []
     all_findings = []
     all_accepted = []
 
+    commit_path = reports_dir / "source-commit.txt"
+    source_commit = commit_path.read_text(encoding="utf-8").strip() if commit_path.exists() else "desconhecido"
+
     # 1. Unit Tests
-    junit = parse_junit(reports_dir)
+    junit = parse_junit(reports_dir, expected=expect_unit_tests)
     if not junit["executed"]:
         ut_status = "SKIPPED"
         ut_detail = "Testes unitários desativados nos parâmetros."
+    elif junit["error_msg"]:
+        ut_status = "FAIL"
+        ut_detail = f"FAIL-CLOSED: {junit['error_msg']}"
     else:
         total_err = junit["failures"] + junit["errors"]
-        if total_err > gates_cfg["unit_tests"]["fail_on_failures_gt"]:
-            ut_status = "FAIL"
-        else:
-            ut_status = "PASS"
+        ut_status = "FAIL" if total_err > gates_cfg["unit_tests"]["fail_on_failures_gt"] else "PASS"
         ut_detail = f"{junit['tests']} executados | {junit['failures']} falhas | {junit['errors']} erros | {junit['skipped']} ignorados"
     gate_results.append({"gate": "Unit Tests (pytest)", "status": ut_status, "detail": ut_detail, "accepted": 0})
 
     # 2. Gitleaks
-    gl_f, gl_a = parse_gitleaks(reports_dir, acceptances)
-    all_findings.extend(gl_f)
-    all_accepted.extend(gl_a)
-    if len(gl_f) > gates_cfg["gitleaks"]["fail_on_findings_gt"]:
-        gl_status = "FAIL"
-    elif len(gl_a) > 0:
-        gl_status = "UNSTABLE"
+    gl_f, gl_a, gl_err = parse_gitleaks(reports_dir, acceptances)
+    if gl_err:
+        gate_results.append({"gate": "Secret Scanning (Gitleaks)", "status": "FAIL", "detail": f"FAIL-CLOSED: {gl_err}", "accepted": 0})
     else:
-        gl_status = "PASS"
-    gate_results.append({
-        "gate": "Secret Scanning (Gitleaks)",
-        "status": gl_status,
-        "detail": f"{len(gl_f)} segredo(s) ativo(s)",
-        "accepted": len(gl_a),
-    })
+        all_findings.extend(gl_f)
+        all_accepted.extend(gl_a)
+        if len(gl_f) > gates_cfg["gitleaks"]["fail_on_findings_gt"]:
+            gl_status = "FAIL"
+        elif len(gl_a) > 0:
+            gl_status = "UNSTABLE"
+        else:
+            gl_status = "PASS"
+        gate_results.append({
+            "gate": "Secret Scanning (Gitleaks)",
+            "status": gl_status,
+            "detail": f"{len(gl_f)} segredo(s) ativo(s)",
+            "accepted": len(gl_a),
+        })
 
     # 3. Bandit
-    bd_f, bd_a = parse_bandit(reports_dir, acceptances)
-    all_findings.extend(bd_f)
-    all_accepted.extend(bd_a)
-    bd_c = count_by_sev(bd_f)
-    if bd_c["HIGH"] > gates_cfg["bandit"]["fail_on_high_gt"]:
-        bd_status = "FAIL"
-    elif bd_c["MEDIUM"] > gates_cfg["bandit"]["warn_on_medium_gt"] or len(bd_a) > 0:
-        bd_status = "UNSTABLE"
+    bd_f, bd_a, bd_err = parse_bandit(reports_dir, acceptances)
+    if bd_err:
+        gate_results.append({"gate": "SAST Python (Bandit)", "status": "FAIL", "detail": f"FAIL-CLOSED: {bd_err}", "accepted": 0})
     else:
-        bd_status = "PASS"
-    gate_results.append({
-        "gate": "SAST Python (Bandit)",
-        "status": bd_status,
-        "detail": f"HIGH: {bd_c['HIGH']} | MEDIUM: {bd_c['MEDIUM']} | LOW: {bd_c['LOW']}",
-        "accepted": len(bd_a),
-    })
+        all_findings.extend(bd_f)
+        all_accepted.extend(bd_a)
+        bd_c = count_by_sev(bd_f)
+        if bd_c["HIGH"] > gates_cfg["bandit"]["fail_on_high_gt"]:
+            bd_status = "FAIL"
+        elif bd_c["MEDIUM"] > gates_cfg["bandit"]["warn_on_medium_gt"] or len(bd_a) > 0:
+            bd_status = "UNSTABLE"
+        else:
+            bd_status = "PASS"
+        gate_results.append({
+            "gate": "SAST Python (Bandit)",
+            "status": bd_status,
+            "detail": f"HIGH: {bd_c['HIGH']} | MEDIUM: {bd_c['MEDIUM']} | LOW: {bd_c['LOW']}",
+            "accepted": len(bd_a),
+        })
 
     # 4. Semgrep
-    sg_f, sg_a = parse_semgrep(reports_dir, acceptances)
-    all_findings.extend(sg_f)
-    all_accepted.extend(sg_a)
-    sg_c = count_by_sev(sg_f)
-    if sg_c["ERROR"] > gates_cfg["semgrep"]["fail_on_error_gt"]:
-        sg_status = "FAIL"
-    elif sg_c["WARNING"] > gates_cfg["semgrep"]["warn_on_warning_gt"] or len(sg_a) > 0:
-        sg_status = "UNSTABLE"
+    sg_f, sg_a, sg_err, sg_fallback = parse_semgrep(reports_dir, acceptances)
+    if sg_err:
+        gate_results.append({"gate": "SAST + Regras CR-05 (Semgrep)", "status": "FAIL", "detail": f"FAIL-CLOSED: {sg_err}", "accepted": 0})
     else:
-        sg_status = "PASS"
-    gate_results.append({
-        "gate": "SAST + Regras CR-05 (Semgrep)",
-        "status": sg_status,
-        "detail": f"ERROR: {sg_c['ERROR']} | WARNING: {sg_c['WARNING']} | INFO: {sg_c['INFO']}",
-        "accepted": len(sg_a),
-    })
+        all_findings.extend(sg_f)
+        all_accepted.extend(sg_a)
+        sg_c = count_by_sev(sg_f)
+        sg_blocking = sg_c["CRITICAL"] + sg_c["ERROR"]
+        if sg_blocking > gates_cfg["semgrep"]["fail_on_error_gt"]:
+            sg_status = "FAIL"
+        elif sg_c["WARNING"] > gates_cfg["semgrep"]["warn_on_warning_gt"] or len(sg_a) > 0 or sg_fallback:
+            sg_status = "UNSTABLE"
+        else:
+            sg_status = "PASS"
+        detail = f"CRIT/ERR: {sg_blocking} | WARNING: {sg_c['WARNING']} | INFO: {sg_c['INFO']}"
+        if sg_fallback:
+            detail += " [AVISO: fallback apenas regras locais]"
+        gate_results.append({
+            "gate": "SAST + Regras CR-05 (Semgrep)",
+            "status": sg_status,
+            "detail": detail,
+            "accepted": len(sg_a),
+        })
 
     # 5. Trivy FS (SCA)
-    tfs_f, tfs_a = parse_trivy_vulns(reports_dir, "trivy-fs.json", "trivy_fs", acceptances)
-    if tfs_f is None:
-        gate_results.append({"gate": "SCA Dependências (Trivy fs)", "status": "SKIPPED", "detail": "Relatório não encontrado", "accepted": 0})
+    tfs_f, tfs_a, tfs_err = parse_trivy_vulns(reports_dir, "trivy-fs.json", "trivy_fs", acceptances, expected=True)
+    if tfs_err:
+        gate_results.append({"gate": "SCA Dependências (Trivy fs)", "status": "FAIL", "detail": f"FAIL-CLOSED: {tfs_err}", "accepted": 0})
     else:
         all_findings.extend(tfs_f)
         all_accepted.extend(tfs_a)
@@ -366,27 +445,34 @@ def evaluate_all(reports_dir: Path, policy: dict, acceptances: list, expired: li
         })
 
     # 6. IaC / Dockerfile
-    iac_f, iac_a = parse_iac(reports_dir, acceptances)
-    all_findings.extend(iac_f)
-    all_accepted.extend(iac_a)
-    iac_c = count_by_sev(iac_f)
-    if iac_c["CRITICAL"] > gates_cfg["iac_dockerfile"]["fail_on_critical_gt"]:
-        iac_status = "FAIL"
-    elif iac_c["HIGH"] > gates_cfg["iac_dockerfile"]["warn_on_high_gt"] or len(iac_a) > 0:
-        iac_status = "UNSTABLE"
+    iac_f, iac_a, iac_err = parse_iac(reports_dir, acceptances)
+    if iac_err:
+        gate_results.append({"gate": "IaC & Dockerfile (Hadolint + Trivy)", "status": "FAIL", "detail": f"FAIL-CLOSED: {iac_err}", "accepted": 0})
     else:
-        iac_status = "PASS"
-    gate_results.append({
-        "gate": "IaC & Dockerfile (Hadolint + Trivy)",
-        "status": iac_status,
-        "detail": f"CRIT/ERR: {iac_c['CRITICAL']} | HIGH/WARN: {iac_c['HIGH']} | MED/INFO: {iac_c['MEDIUM']} | LOW: {iac_c['LOW']}",
-        "accepted": len(iac_a),
-    })
+        all_findings.extend(iac_f)
+        all_accepted.extend(iac_a)
+        iac_c = count_by_sev(iac_f)
+        if iac_c["CRITICAL"] > gates_cfg["iac_dockerfile"]["fail_on_critical_gt"]:
+            iac_status = "FAIL"
+        elif iac_c["HIGH"] > gates_cfg["iac_dockerfile"]["warn_on_high_gt"] or len(iac_a) > 0:
+            iac_status = "UNSTABLE"
+        else:
+            iac_status = "PASS"
+        gate_results.append({
+            "gate": "IaC & Dockerfile (Hadolint + Trivy)",
+            "status": iac_status,
+            "detail": f"CRIT/ERR: {iac_c['CRITICAL']} | HIGH/WARN: {iac_c['HIGH']} | MED/INFO: {iac_c['MEDIUM']} | LOW: {iac_c['LOW']}",
+            "accepted": len(iac_a),
+        })
 
     # 7. Trivy Image
-    tim_f, tim_a = parse_trivy_vulns(reports_dir, "trivy-image.json", "trivy_image", acceptances)
-    if tim_f is None:
+    tim_f, tim_a, tim_err = parse_trivy_vulns(
+        reports_dir, "trivy-image.json", "trivy_image", acceptances, expected=expect_docker_scan
+    )
+    if not expect_docker_scan:
         gate_results.append({"gate": "Container Scan (Trivy image)", "status": "SKIPPED", "detail": "Build/scan Docker desativado nos parâmetros.", "accepted": 0})
+    elif tim_err:
+        gate_results.append({"gate": "Container Scan (Trivy image)", "status": "FAIL", "detail": f"FAIL-CLOSED: {tim_err}", "accepted": 0})
     else:
         all_findings.extend(tim_f)
         all_accepted.extend(tim_a)
@@ -418,6 +504,8 @@ def evaluate_all(reports_dir: Path, policy: dict, acceptances: list, expired: li
 
     return {
         "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "target_ref": ref_name,
+        "source_commit": source_commit,
         "gate_mode": mode,
         "overall_status": overall,
         "exit_code": exit_code,
@@ -484,6 +572,20 @@ def render_html(decision: dict, out_path: Path):
             f"</tr>"
         )
 
+    expired_ids = decision.get("expired_acceptances") or []
+    expired_banner = ""
+    if expired_ids:
+        expired_list = ", ".join(html.escape(str(eid)) for eid in expired_ids)
+        expired_banner = (
+            f"<div class='warn-banner'>"
+            f"<strong>Atenção — Exceções de risco expiradas e ignoradas:</strong> {expired_list}. "
+            f"Renove ou corrija os achados correspondentes em <code>risk-acceptance.json</code>."
+            f"</div>"
+        )
+
+    short_commit = decision.get("source_commit", "desconhecido")[:12]
+    target_ref = decision.get("target_ref", "v1.46.2")
+
     html_doc = f"""<!DOCTYPE html>
 <html lang="pt">
 <head>
@@ -492,6 +594,7 @@ def render_html(decision: dict, out_path: Path):
   <style>
     body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 28px; color: #1e293b; background: #f8fafc; }}
     .card {{ background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 20px 24px; margin-bottom: 22px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }}
+    .warn-banner {{ background: #fef3c7; border: 1px solid #f59e0b; color: #78350f; border-radius: 8px; padding: 12px 16px; margin-bottom: 18px; font-size: 13px; }}
     h1 {{ margin: 0 0 6px 0; color: #003b73; font-size: 22px; }}
     h2 {{ margin: 0 0 14px 0; color: #0f172a; font-size: 16px; border-bottom: 2px solid #e2e8f0; padding-bottom: 6px; }}
     .meta {{ color: #475569; font-size: 13px; }}
@@ -508,8 +611,9 @@ def render_html(decision: dict, out_path: Path):
 <body>
   <div class="card banner">
     <div>
-      <h1>Relatório Consolidado de Segurança — linkding v1.46.2</h1>
+      <h1>Relatório Consolidado de Segurança — linkding ({html.escape(target_ref)})</h1>
       <div class="meta">
+        Commit: <code>{html.escape(short_commit)}</code> &nbsp;|&nbsp;
         Modo de Gate: <strong>{html.escape(decision['gate_mode'])}</strong> &nbsp;|&nbsp;
         Gerado em (UTC): {html.escape(decision['generated_at'])} &nbsp;|&nbsp;
         Findings Ativos: <strong>{decision['active_findings_count']}</strong> &nbsp;|&nbsp;
@@ -518,6 +622,7 @@ def render_html(decision: dict, out_path: Path):
     </div>
     <span class="badge big-badge" style="background:{overall_color}">DECISÃO: {html.escape(overall)}</span>
   </div>
+  {expired_banner}
 
   <div class="card">
     <h2>1. Estado dos Security Gates</h2>
@@ -548,13 +653,29 @@ def main():
     parser.add_argument("--policy", required=True)
     parser.add_argument("--risk-acceptance", required=True)
     parser.add_argument("--mode", choices=["strict", "risk-acceptance"], default="strict")
+    parser.add_argument("--expect-unit-tests", default="true")
+    parser.add_argument("--expect-docker-scan", default="true")
+    parser.add_argument("--ref", default="v1.46.2")
     args = parser.parse_args()
 
     reports_dir = Path(args.reports_dir)
-    policy = load_json_safe(Path(args.policy), {})
+    policy, policy_err = load_json_checked(Path(args.policy), dict)
+    if policy_err or not isinstance((policy or {}).get("gates"), dict):
+        print(f"[ERRO] Política inválida ({args.policy}): {policy_err or 'chave gates ausente'}", file=sys.stderr)
+        sys.exit(1)
+
     acceptances, expired = load_active_acceptances(Path(args.risk_acceptance), args.mode)
 
-    decision = evaluate_all(reports_dir, policy, acceptances, expired, args.mode)
+    decision = evaluate_all(
+        reports_dir=reports_dir,
+        policy=policy,
+        acceptances=acceptances,
+        expired=expired,
+        mode=args.mode,
+        expect_unit_tests=parse_bool_flag(args.expect_unit_tests),
+        expect_docker_scan=parse_bool_flag(args.expect_docker_scan),
+        ref_name=args.ref,
+    )
 
     # Gravar outputs consolidados
     (reports_dir / "gate-decision.json").write_text(

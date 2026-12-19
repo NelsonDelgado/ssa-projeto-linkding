@@ -25,8 +25,10 @@ services:
       - jenkins_home:/var/jenkins_home
       # Socket Docker do host (usado para build da imagem linkding e scan Trivy image)
       - /var/run/docker.sock:/var/run/docker.sock
-      # Monta o repositório da Parte II (Jenkinsfile, configs, security-gates) em modo read-only
-      - .:/var/jenkins_repo:ro
+      # Monta apenas os ficheiros necessários ao pipeline em modo read-only (evita expor .env)
+      - ./Jenkinsfile:/var/jenkins_repo/Jenkinsfile:ro
+      - ./configs:/var/jenkins_repo/configs:ro
+      - ./security-gates:/var/jenkins_repo/security-gates:ro
       - ./jenkins/casc.yaml:/var/jenkins_casc/casc.yaml:ro
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8080/login >/dev/null || exit 1"]

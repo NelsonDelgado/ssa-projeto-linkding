@@ -1,7 +1,5 @@
 # Configuração Trivy (SCA, IaC e Container Image Scanning)
-cache:
-  dir: /tmp/trivy-cache
-
+# O diretório de cache (--cache-dir) é definido por stage no Jenkinsfile para evitar contenção em paralelo
 severity:
   - CRITICAL
   - HIGH
