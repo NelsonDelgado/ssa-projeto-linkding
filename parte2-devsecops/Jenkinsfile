@@ -1,7 +1,5 @@
-// =============================================================================
-// Parte II — Pipeline DevSecOps em Jenkins para linkding v1.46.2
-// Princípios: Shift Left Security, Continuous Security e Security Gates
-// =============================================================================
+// Pipeline DevSecOps em Jenkins para linkding v1.46.2 (Parte II - SSA)
+// Shift Left Security, Continuous Security e Security Gates
 
 pipeline {
     agent any
@@ -283,7 +281,7 @@ pipeline {
                         echo ">>> SECURITY GATES: UNSTABLE (Sinalizado para análise e aceitação de risco)."
                         currentBuild.result = 'UNSTABLE'
                     } else {
-                        error("SECURITY GATES: FAIL — Pipeline bloqueado por violação dos critérios de segurança. Consulte 'Security Summary Report' e os artefactos em reports/.")
+                        error("SECURITY GATES: FAIL - Pipeline bloqueado por violação dos critérios de segurança. Consulte 'Security Summary Report' e os artefactos em reports/.")
                     }
                 }
             }

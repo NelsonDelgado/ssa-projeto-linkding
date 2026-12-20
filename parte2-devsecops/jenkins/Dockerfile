@@ -1,6 +1,4 @@
-# ==============================================================================
-# Jenkins Controller + Toolchain DevSecOps (Multi-Arch: amd64 & arm64)
-# ==============================================================================
+# Imagem Jenkins Controller com toolchain DevSecOps (amd64 e arm64)
 ARG TRIVY_VERSION=0.61.0
 ARG UV_VERSION=0.8.13
 
@@ -54,7 +52,7 @@ RUN uv venv --python 3.13 /opt/sec-tools \
     && chmod -R a+rX /opt/sec-tools \
     && rm -rf /tmp/uv-cache/*
 
-# 4. Instalar Gitleaks (Secret Scanning) — multi-arch (compatível com e sem BuildKit)
+# 4. Instalar Gitleaks (Secret Scanning, multi-arch, compatível com e sem BuildKit)
 RUN set -eux; \
     ARCH="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${ARCH}" in \
@@ -66,10 +64,10 @@ RUN set -eux; \
       | tar -xz -C /usr/local/bin gitleaks; \
     chmod +x /usr/local/bin/gitleaks
 
-# 5. Instalar Trivy (SCA + IaC + Container Image Scanning) — imagem oficial multi-arch
+# 5. Instalar Trivy (SCA + IaC + Container Image Scanning, imagem oficial multi-arch)
 COPY --from=trivy /usr/local/bin/trivy /usr/local/bin/trivy
 
-# 6. Instalar Hadolint (Dockerfile Security & Best Practices) — multi-arch
+# 6. Instalar Hadolint (Dockerfile Security & Best Practices, multi-arch)
 RUN set -eux; \
     ARCH="${TARGETARCH:-$(dpkg --print-architecture)}"; \
     case "${ARCH}" in \

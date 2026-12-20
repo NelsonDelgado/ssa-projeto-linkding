@@ -8,7 +8,7 @@
       "file_contains": "bookmarks/settings/base.py",
       "type": "mitigated_by_config",
       "justification": "A SECRET_KEY estática em base.py é um valor fallback de desenvolvimento; em produção (bookmarks/settings/prod.py) é sobrescrita por data/secretkey.txt gerado em bootstrap.sh. Aceite temporariamente no baseline imutável v1.46.2.",
-      "approved_by": "Equipa SSA — Parte II",
+      "approved_by": "Equipa SSA - Parte II",
       "expires_on": "2027-01-31"
     },
     {
@@ -18,7 +18,7 @@
       "file_contains": "scripts/test-environments/authelia-oidc",
       "type": "false_positive_test_fixture",
       "justification": "Chave privada e API key de exemplo usadas exclusivamente no ambiente local de testes de integração Authelia OIDC (scripts/test-environments/); não são empacotadas nem usadas em produção.",
-      "approved_by": "Equipa SSA — Parte II",
+      "approved_by": "Equipa SSA - Parte II",
       "expires_on": "2027-01-31"
     },
     {
@@ -28,7 +28,7 @@
       "file_contains": "bookmarks/models.py",
       "type": "false_positive",
       "justification": "hashlib.md5() em bookmarks/models.py:466 (hash de custom_css para cache-busting) é usado para fins não criptográficos. Recomendação futura: adicionar usedforsecurity=False.",
-      "approved_by": "Equipa SSA — Parte II",
+      "approved_by": "Equipa SSA - Parte II",
       "expires_on": "2027-01-31"
     },
     {
@@ -38,7 +38,7 @@
       "file_contains": "bookmarks/services/preview_image_loader.py",
       "type": "false_positive",
       "justification": "hashlib.md5() em preview_image_loader.py:20 (nome de ficheiro determinístico em cache) é usado para fins não criptográficos. Recomendação futura: adicionar usedforsecurity=False.",
-      "approved_by": "Equipa SSA — Parte II",
+      "approved_by": "Equipa SSA - Parte II",
       "expires_on": "2027-01-31"
     },
     {
@@ -48,7 +48,7 @@
       "file_contains": "bookmarks/services/monolith.py",
       "type": "dead_code_upstream",
       "justification": "subprocess.run(..., shell=True) em monolith.py corresponde a código legado não invocado em runtime (substituído por single-file conforme comentário em base.py:343). Mantido no baseline imutável v1.46.2; recomendação: remover módulo.",
-      "approved_by": "Equipa SSA — Parte II",
+      "approved_by": "Equipa SSA - Parte II",
       "expires_on": "2027-01-31"
     },
     {
@@ -58,7 +58,7 @@
       "file_contains": "bookmarks/services/monolith.py",
       "type": "dead_code_upstream",
       "justification": "Mesmo achado legado de RA-004 (monolith.py não utilizado em produção). Corroborado entre Bandit e Semgrep.",
-      "approved_by": "Equipa SSA — Parte II",
+      "approved_by": "Equipa SSA - Parte II",
       "expires_on": "2027-01-31"
     },
     {
@@ -68,7 +68,7 @@
       "file_contains": "bookmarks/services/parser.py",
       "type": "accepted_risk_upstream",
       "justification": "Verdadeiro positivo real na v1.46.2 documentado na Parte I (Object Attribute Injection no BookmarkParser). Aceite temporariamente apenas para análise do baseline imutável; correção obrigatória antes da implementação do CR-05.",
-      "approved_by": "Equipa SSA — Parte II",
+      "approved_by": "Equipa SSA - Parte II",
       "expires_on": "2027-01-31"
     },
     {
@@ -78,7 +78,7 @@
       "file_contains": "bookmarks/services/favicon_loader.py",
       "type": "accepted_risk_upstream",
       "justification": "Ausência de timeout explícito em favicon_loader.py:73 ocorre num worker assíncrono Huey na v1.46.2 (T-ASIS-04 / T-ASIS-08). Escopo restrito a este ficheiro para nunca silenciar novos módulos como bookmarks/services/remote_importer.py (CR-05).",
-      "approved_by": "Equipa SSA — Parte II",
+      "approved_by": "Equipa SSA - Parte II",
       "expires_on": "2027-01-31"
     },
     {
@@ -88,7 +88,7 @@
       "file_contains": "bookmarks/services/preview_image_loader.py",
       "type": "accepted_risk_upstream",
       "justification": "Ausência de timeout explícito em preview_image_loader.py:38 ocorre num worker assíncrono Huey na v1.46.2 (T-ASIS-04 / T-ASIS-08). Escopo restrito a este ficheiro para garantir bloqueio obrigatório em qualquer pedido síncrono (nomeadamente no CR-05).",
-      "approved_by": "Equipa SSA — Parte II",
+      "approved_by": "Equipa SSA - Parte II",
       "expires_on": "2027-01-31"
     },
     {
@@ -98,7 +98,7 @@
       "file_contains": "docs/package-lock.json",
       "type": "out_of_production_scope",
       "justification": "Vulnerabilidade no Astro 7.1.6 presente apenas no site de documentação estática (docs/), não incluído no build nem no runtime do linkding.",
-      "approved_by": "Equipa SSA — Parte II",
+      "approved_by": "Equipa SSA - Parte II",
       "expires_on": "2027-01-31"
     },
     {
@@ -108,7 +108,7 @@
       "file_contains": "pyjwt",
       "type": "accepted_risk_upstream",
       "justification": "CVE crítico em PyJWT 2.13.0 (fix 2.14.0) fixado no uv.lock da tag imutável v1.46.2. Afeta apenas instâncias com OIDC ativo (LD_ENABLE_OIDC=True). Documentado para atualização prioritária na próxima release.",
-      "approved_by": "Equipa SSA — Parte II",
+      "approved_by": "Equipa SSA - Parte II",
       "expires_on": "2027-01-31"
     },
     {
@@ -118,7 +118,7 @@
       "file_contains": "certifi",
       "type": "accepted_risk_upstream",
       "justification": "Bundle de CAs certifi 2025.11.12 fixado no uv.lock da tag imutável v1.46.2 (revogação de CA intermédia eMudhra). Atualização recomendada para certifi>=2026.10.18.",
-      "approved_by": "Equipa SSA — Parte II",
+      "approved_by": "Equipa SSA - Parte II",
       "expires_on": "2027-01-31"
     },
     {
@@ -128,7 +128,7 @@
       "file_contains": "PyJWT",
       "type": "accepted_risk_upstream",
       "justification": "Mesma dependência Python de RA-009 refletida na imagem construída da v1.46.2 (OIDC desativado por omissão).",
-      "approved_by": "Equipa SSA — Parte II",
+      "approved_by": "Equipa SSA - Parte II",
       "expires_on": "2027-01-31"
     },
     {
@@ -138,7 +138,7 @@
       "file_contains": "certifi",
       "type": "accepted_risk_upstream",
       "justification": "Mesma dependência Python de RA-010 refletida na imagem construída da v1.46.2.",
-      "approved_by": "Equipa SSA — Parte II",
+      "approved_by": "Equipa SSA - Parte II",
       "expires_on": "2027-01-31"
     },
     {
@@ -148,7 +148,7 @@
       "file_contains": "linux-libc-dev",
       "type": "not_applicable_runtime",
       "justification": "Afeta o módulo ksmbd do kernel Linux, detetado nos headers linux-libc-dev da imagem base Debian 13.1; o container não executa ksmbd nem o kernel.",
-      "approved_by": "Equipa SSA — Parte II",
+      "approved_by": "Equipa SSA - Parte II",
       "expires_on": "2027-01-31"
     },
     {
@@ -158,7 +158,7 @@
       "file_contains": "perl-base",
       "type": "accepted_risk_base_image",
       "justification": "CVE crítico em perl-base@5.40.1-6 (expressões regulares) herdado da imagem base upstream python:3.13.7-slim-trixie (fix 5.40.1-6+deb13u1). O linkding não invoca Perl em runtime; mitigação recomendada: atualizar imagem base ou aplicar apt-get upgrade.",
-      "approved_by": "Equipa SSA — Parte II",
+      "approved_by": "Equipa SSA - Parte II",
       "expires_on": "2027-01-31"
     },
     {
@@ -168,7 +168,7 @@
       "file_contains": "perl-base",
       "type": "accepted_risk_base_image",
       "justification": "CVE crítico em perl-base@5.40.1-6 (perl-archive-tar path traversal) herdado da imagem base upstream python:3.13.7-slim-trixie (fix 5.40.1-6+deb13u1). O linkding não utiliza Perl nem Archive::Tar em runtime.",
-      "approved_by": "Equipa SSA — Parte II",
+      "approved_by": "Equipa SSA - Parte II",
       "expires_on": "2027-01-31"
     },
     {
@@ -178,7 +178,7 @@
       "file_contains": "perl-base",
       "type": "accepted_risk_base_image",
       "justification": "CVE crítico em perl-base@5.40.1-6 (heap buffer overflow em builds 32-bit) herdado da imagem base upstream python:3.13.7-slim-trixie (fix 5.40.1-6+deb13u1). Não aplicável em runtime (container 64-bit e linkding não executa Perl).",
-      "approved_by": "Equipa SSA — Parte II",
+      "approved_by": "Equipa SSA - Parte II",
       "expires_on": "2027-01-31"
     },
     {
@@ -188,7 +188,7 @@
       "file_contains": "docs/package-lock.json",
       "type": "out_of_production_scope",
       "justification": "Vulnerabilidade crítica no dev server do Vite 8.2.0 (fix 8.2.5) presente apenas no site de documentação estática (docs/), nunca incluída no build nem no runtime do linkding.",
-      "approved_by": "Equipa SSA — Parte II",
+      "approved_by": "Equipa SSA - Parte II",
       "expires_on": "2027-01-31"
     },
     {
@@ -198,7 +198,7 @@
       "file_contains": "django",
       "type": "accepted_risk_upstream",
       "justification": "CVE crítico em Django 6.0.7 (SQL injection em lookups range/in envolvendo aliases ou key transforms com '%', fix 6.0.11) fixado no uv.lock da tag imutável v1.46.2 (T-ASIS-05 / M-05). Aceite temporariamente apenas para análise do baseline; atualização obrigatória na próxima release.",
-      "approved_by": "Equipa SSA — Parte II",
+      "approved_by": "Equipa SSA - Parte II",
       "expires_on": "2027-01-31"
     },
     {
@@ -208,7 +208,7 @@
       "file_contains": "Django",
       "type": "accepted_risk_upstream",
       "justification": "Mesma dependência Python de RA-018 (Django 6.0.7 -> fix 6.0.11) refletida na imagem construída da tag imutável v1.46.2.",
-      "approved_by": "Equipa SSA — Parte II",
+      "approved_by": "Equipa SSA - Parte II",
       "expires_on": "2027-01-31"
     }
   ]

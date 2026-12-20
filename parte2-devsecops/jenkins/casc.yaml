@@ -1,10 +1,7 @@
-# ==============================================================================
-# Jenkins Configuration as Code (JCasC)
-# Configura automaticamente autenticação, segurança base e o Pipeline DevSecOps
-# ==============================================================================
+# Jenkins Configuration as Code (JCasC): autenticação base e criação automática do job
 jenkins:
   systemMessage: >-
-    SSA 2026/2027 (LTDSI - ISCTE) — Pipeline DevSecOps para linkding v1.46.2.
+    SSA 2026/2027 (LTDSI - ISCTE): Pipeline DevSecOps para linkding v1.46.2.
     Execute o job "linkding-devsecops" com "Build with Parameters" para testar os Security Gates.
   numExecutors: 2
   securityRealm:
@@ -25,7 +22,7 @@ unclassified:
 jobs:
   - script: >
       pipelineJob('linkding-devsecops') {
-        displayName('linkding v1.46.2 — DevSecOps Pipeline')
+        displayName('linkding v1.46.2 - DevSecOps Pipeline')
         description('Pipeline CI/CD com práticas Shift Left & Continuous Security (Secret Scanning, SAST, SCA, IaC, Container Scan e Security Gates).')
         parameters {
           stringParam('LINKDING_REF', 'v1.46.2', 'Tag, branch ou commit oficial do repositório sissbruecker/linkding a analisar.')

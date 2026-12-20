@@ -1,11 +1,9 @@
-# ==============================================================================
-# Regras Semgrep Customizadas — SSA (Parte I -> Parte II + CR-05)
-# Mapeadas diretamente aos IDs do Threat Register (T-ASIS-xx, T-CR-xx) e M-xx
-# ==============================================================================
+# Regras Semgrep customizadas para SSA (Parte I -> Parte II + CR-05)
+# Mapeadas aos IDs do Threat Register (T-ASIS-xx, T-CR-xx) e mitigações (M-xx)
 rules:
   - id: ssa-linkding-parser-vars-update
     message: >-
-      [T-ASIS-03 / T-CR-05 — M-07] Uso de vars(self).update(...) no parser HTML permite
+      [T-ASIS-03 / T-CR-05 | M-07] Uso de vars(self).update(...) no parser HTML permite
       sobrescrever atributos internos do objeto a partir de atributos HTML não confiáveis
       (Object Attribute Injection). Substituir por extração explícita via allowlist de atributos.
     languages: [python]
@@ -18,7 +16,7 @@ rules:
 
   - id: ssa-linkding-requests-missing-timeout
     message: >-
-      [T-ASIS-04 / T-ASIS-08 / T-CR-03 — M-03] Chamada HTTP outbound com 'requests' sem
+      [T-ASIS-04 / T-ASIS-08 / T-CR-03 | M-03] Chamada HTTP outbound com 'requests' sem
       parâmetro 'timeout'. Pode bloquear permanentemente workers uWSGI ou Huey perante
       servidores lentos (Slowloris / DoS).
     languages: [python]
@@ -46,7 +44,7 @@ rules:
 
   - id: ssa-linkding-outbound-ssrf-surface
     message: >-
-      [T-ASIS-04 / T-CR-01 / T-CR-02 — M-01, M-02] Pedido HTTP outbound com URL dinâmico ($URL).
+      [T-ASIS-04 / T-CR-01 / T-CR-02 | M-01, M-02] Pedido HTTP outbound com URL dinâmico ($URL).
       Verifique validação de esquema (http/https), resolução DNS prévia, bloqueio de IPs
       privados/loopback/link-local e controlo de redirecionamentos (allow_redirects=False).
     languages: [python]
@@ -64,7 +62,7 @@ rules:
 
   - id: ssa-linkding-wildcard-allowed-hosts
     message: >-
-      [T-ASIS-07 — M-09] ALLOWED_HOSTS configurado com wildcard ['*'], expondo a aplicação
+      [T-ASIS-07 | M-09] ALLOWED_HOSTS configurado com wildcard ['*'], expondo a aplicação
       a Host Header Injection quando operada sem reverse proxy restritivo.
     languages: [python]
     severity: WARNING
@@ -76,7 +74,7 @@ rules:
 
   - id: ssa-linkding-chromium-no-sandbox
     message: >-
-      [T-ASIS-06 — M-08] Execução do Chromium com '--no-sandbox' reduz o isolamento do
+      [T-ASIS-06 | M-08] Execução do Chromium com '--no-sandbox' reduz o isolamento do
       browser ao renderizar páginas externas não confiáveis (linkding-plus).
     languages: [python]
     severity: WARNING

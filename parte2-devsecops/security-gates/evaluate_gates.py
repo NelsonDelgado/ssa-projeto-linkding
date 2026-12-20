@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Motor de Avaliação de Security Gates — Parte II DevSecOps (SSA 2026/2027)
+Motor de Avaliação de Security Gates (Parte II DevSecOps, SSA 2026/2027)
 Lê os relatórios JSON/XML das ferramentas do pipeline, aplica a política definida
 em policy.json (e opcionalmente risk-acceptance.json), gera um relatório consolidado
 (HTML + JSON) e devolve o código de saída para o Jenkins:
@@ -578,7 +578,7 @@ def render_html(decision: dict, out_path: Path):
         expired_list = ", ".join(html.escape(str(eid)) for eid in expired_ids)
         expired_banner = (
             f"<div class='warn-banner'>"
-            f"<strong>Atenção — Exceções de risco expiradas e ignoradas:</strong> {expired_list}. "
+            f"<strong>Atenção: exceções de risco expiradas e ignoradas:</strong> {expired_list}. "
             f"Renove ou corrija os achados correspondentes em <code>risk-acceptance.json</code>."
             f"</div>"
         )
@@ -590,7 +590,7 @@ def render_html(decision: dict, out_path: Path):
 <html lang="pt">
 <head>
   <meta charset="utf-8" />
-  <title>SSA DevSecOps — Security Summary Report</title>
+  <title>SSA DevSecOps - Security Summary Report</title>
   <style>
     body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 28px; color: #1e293b; background: #f8fafc; }}
     .card {{ background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 20px 24px; margin-bottom: 22px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }}
@@ -611,7 +611,7 @@ def render_html(decision: dict, out_path: Path):
 <body>
   <div class="card banner">
     <div>
-      <h1>Relatório Consolidado de Segurança — linkding ({html.escape(target_ref)})</h1>
+      <h1>Relatório Consolidado de Segurança: linkding ({html.escape(target_ref)})</h1>
       <div class="meta">
         Commit: <code>{html.escape(short_commit)}</code> &nbsp;|&nbsp;
         Modo de Gate: <strong>{html.escape(decision['gate_mode'])}</strong> &nbsp;|&nbsp;

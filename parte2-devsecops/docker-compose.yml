@@ -1,7 +1,4 @@
-# ==============================================================================
-# Parte II — Infraestrutura DevSecOps (Jenkins + Ferramentas de Segurança)
-# Aplicação de referência: linkding v1.46.2
-# ==============================================================================
+# Infraestrutura DevSecOps (Jenkins + ferramentas de segurança) para linkding v1.46.2
 services:
   jenkins:
     build:
