@@ -48,9 +48,3 @@ O pipeline Jenkins clona automaticamente o `linkding v1.46.2` durante o build. S
 git clone --depth 1 --branch v1.46.2 https://github.com/sissbruecker/linkding.git linkding-v1.46.2
 ```
 
-## Estado do projeto
-
-- [x] Análise dos enunciados (Parte I, Parte II e CR-05)
-- [x] Inspeção do código-fonte `linkding v1.46.2`, Arquitetura AS-IS/TO-BE, DFDs e Architecture Delta
-- [x] Parte II: infraestrutura Jenkins JCasC, pipeline DevSecOps, Security Gates *fail-closed*, análise de findings, alinhamento aos IDs da Parte I e `README.md`
-- [ ] Fecho final do relatório da Parte I (Secção 6.4, Anexo A e revisão final) e preparação da discussão oral
