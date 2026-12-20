@@ -1,10 +1,8 @@
-# Projeto de Segurança de Software e Aplicacional (SSA) — 2026/2027
+# Projeto de Segurança de Software e Aplicacional 
 
-**Curso:** Licenciatura em Tecnologias Digitais e Segurança da Informação (LTDSI) — ISCTE-Sintra  
 **Grupo:** Arina Stonozhenko (n.º 110929), Camila Varela (n.º 130969), Joana Ribeiro (n.º 123519), Nelson Delgado (n.º 123525)  
 **Aplicação de Referência:** [linkding v1.46.2](https://github.com/sissbruecker/linkding/tree/v1.46.2)  
 **Change Request Atribuído:** CR-05 — Importação de Bookmarks a partir de URL *(ficheiro distribuído como `CR_06`, título interno `CR-05`; não implementado em código)*  
-**Discussão Oral:** 8 de Janeiro de 2027
 
 ---
 
@@ -48,7 +46,7 @@ projeto-ssa/
 
 ---
 
-## Obter a Aplicação de Referência Localmente (Opcional)
+## Obter a Aplicação de Referência Localmente
 
 O pipeline Jenkins clona automaticamente o `linkding v1.46.2` durante a execução. Caso pretenda inspecionar o código localmente *(a pasta `linkding-v1.46.2/` está no `.gitignore`)*:
 
